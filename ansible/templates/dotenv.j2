@@ -7,6 +7,7 @@ COMPOSE_PROFILES={{ compose_profiles }}
 APP_DOMAIN={{ app_domain }}
 API_DOMAIN={{ api_domain }}
 ADMIN_DOMAIN={{ admin_domain }}
+DASHBOARD_DOMAIN={{ dashboard_domain }}
 
 POSTGRES_DB={{ postgres_db }}
 POSTGRES_PASSWORD='{{ vault_postgres_password }}'
@@ -14,6 +15,16 @@ POSTGRES_IMAGE={{ postgres_image }}
 
 FISHOLA_JWT_SECRET='{{ vault_fishola_jwt_secret }}'
 FISHOLA_ADMIN_PASSWORD='{{ vault_fishola_admin_password }}'
+
+SUPERSET_SECRET_KEY='{{ vault_superset_secret_key }}'
+SUPERSET_DB_PASSWORD='{{ vault_superset_db_password }}'
+SUPERSET_ADMIN_USERNAME={{ superset_admin_username }}
+SUPERSET_ADMIN_EMAIL={{ superset_admin_email }}
+SUPERSET_ADMIN_PASSWORD='{{ vault_superset_admin_password }}'
+
+DWH_ETL_PASSWORD='{{ vault_dwh_etl_password }}'
+DWH_READER_PASSWORD='{{ vault_dwh_reader_password }}'
+DWH_ANGLER_HASH_SALT='{{ vault_dwh_angler_hash_salt }}'
 
 BETA_TESTERS_MODE={{ beta_testers_mode | lower }}
 DEFAULT_NATIONAL_ADMINS='{% for email in default_national_admins %}{{ email }}:{{ vault_default_national_admin_passwords[email] }}{{ '' if loop.last else ',' }}{% endfor %}'
@@ -30,4 +41,5 @@ FEEDBACK_MAIL_TO={{ feedback_mail_to }}
 BACKEND_PORT={{ backend_port }}
 MOBILE_PORT={{ mobile_port }}
 ADMIN_PORT={{ admin_port }}
+DASHBOARD_PORT={{ dashboard_port }}
 MAILDEV_PORT={{ maildev_port | default(41080) }}
