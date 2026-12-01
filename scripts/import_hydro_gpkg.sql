@@ -70,13 +70,12 @@ WITH staged AS (
            EXISTS (
                SELECT 1 FROM water_entity w
                WHERE w.bdtopo_cleabs = located.cleabs
-                 AND (w.name = located.base_name OR w.export_as = located.base_name)
+                 AND w.export_as = located.base_name
            ) AS holds_base,
            EXISTS (
                SELECT 1 FROM water_entity w
                WHERE w.bdtopo_cleabs = located.cleabs
-                 AND (w.name = located.base_name || ' (' || located.commune_name || ')'
-                   OR w.export_as = located.base_name || ' (' || located.commune_name || ')')
+                 AND w.export_as = located.base_name || ' (' || located.commune_name || ')'
            ) AS holds_qualified
     FROM located
 ), candidate AS (
