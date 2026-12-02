@@ -56,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.time.Year;
 import java.util.List;
 import java.util.Map;
@@ -321,6 +322,94 @@ class DashboardResourceTest  extends AbstractCarnetTest {
         Assertions.assertEquals(before + 1, dashboard.caughtSpeciesCount().get(speciesId));
     }
 
+    @Test
+    @Transactional
+    void testDashboardsCountBatchCatchesByQuantity() {
+        // #369 : une capture saisie en lot compte pour sa quantité, pas pour une ligne.
+        LocalDateTime tripDate = LocalDateTime.now().minusYears(3);
+        int year = tripDate.getYear();
+        UUID speciesId = firstSpeciesId();
+        int personalBefore = speciesCount(this.getPersonalDashboardForYear(year), speciesId);
+        int globalBefore = this.getGlobalDashboardForYear(year).caughtSpeciesCount().getOrDefault(speciesId, 0);
+
+        UUID tripId = createTrip(this.waterEntities.get(0).getId(), tripDate.minusHours(4), tripDate, false);
+        createCatch(tripId, tripDate, 6);
+        createCatch(tripId, tripDate, 1);
+
+        Dashboard personal = this.getPersonalDashboardForYear(year);
+        Assertions.assertEquals(personalBefore + 7, speciesCount(personal, speciesId));
+        Assertions.assertEquals(globalBefore + 7,
+                this.getGlobalDashboardForYear(year).caughtSpeciesCount().get(speciesId));
+        Assertions.assertEquals(7, personal.latestTripsCatchs().stream()
+                .filter(trip -> trip.tripId().equals(tripId))
+                .findFirst().orElseThrow()
+                .catchsCount());
+        int totalFish = personal.caughtSpeciesCount().values().stream().mapToInt(Integer::intValue).sum();
+        Assertions.assertEquals(100d * (personalBefore + 7) / totalFish,
+                personal.caughtSpeciesDistribution().get(speciesId), 1e-9);
+    }
+
+    @Test
+    @Transactional
+    void testPersonalDashboardIgnoresHiddenTrips() {
+        // #369 : une sortie masquée ne compte pas dans les statistiques du pêcheur.
+        LocalDateTime tripDate = LocalDateTime.now().minusYears(3);
+        int year = tripDate.getYear();
+        UUID speciesId = firstSpeciesId();
+        int before = speciesCount(this.getPersonalDashboardForYear(year), speciesId);
+
+        UUID tripId = createTrip(this.waterEntities.get(0).getId(), tripDate.minusHours(4), tripDate, true);
+        createCatch(tripId, tripDate, 4);
+
+        Assertions.assertEquals(before, speciesCount(this.getPersonalDashboardForYear(year), speciesId));
+    }
+
+    @Test
+    @Transactional
+    void testTripSpanningTwoYearsCountsInItsBeginYear() {
+        // #369 : comme la liste des sorties, les statistiques rattachent une sortie
+        // à l'année de son début, même si elle se termine l'année suivante.
+        int beginYear = LocalDateTime.now().getYear() - 4;
+        LocalDateTime begin = LocalDateTime.of(beginYear, Month.DECEMBER, 31, 22, 0);
+        LocalDateTime end = begin.plusHours(4);
+        UUID speciesId = firstSpeciesId();
+        int beginYearBefore = speciesCount(this.getPersonalDashboardForYear(beginYear), speciesId);
+        int endYearBefore = speciesCount(this.getPersonalDashboardForYear(beginYear + 1), speciesId);
+
+        UUID tripId = createTrip(this.waterEntities.get(0).getId(), begin, end, false);
+        createCatch(tripId, end.minusMinutes(30), 3);
+
+        Assertions.assertEquals(beginYearBefore + 3, speciesCount(this.getPersonalDashboardForYear(beginYear), speciesId));
+        Assertions.assertEquals(endYearBefore, speciesCount(this.getPersonalDashboardForYear(beginYear + 1), speciesId));
+    }
+
+    @Test
+    @Transactional
+    void testMonthlyCountIncludesUnmeasuredBatchAndRareSpeciesCatches() {
+        // #370 : le nombre de prises par mois compte toutes les captures, pondérées par
+        // quantity, même sans taille et hors des 5 espèces les plus pêchées.
+        LocalDateTime tripDate = LocalDateTime.now().minusYears(5);
+        int year = tripDate.getYear();
+        Month month = tripDate.minusHours(4).getMonth();
+        UUID rareSpeciesId = this.species.get(this.species.size() - 1).getId();
+        Dashboard before = this.getPersonalDashboardForYear(year);
+
+        UUID tripId = createTrip(this.waterEntities.get(0).getId(), tripDate.minusHours(4), tripDate, false);
+        createCatch(tripId, tripDate, firstSpeciesId(), null, 3);
+        createCatch(tripId, tripDate, rareSpeciesId, 25, 2);
+
+        Dashboard after = this.getPersonalDashboardForYear(year);
+        Assertions.assertEquals(monthlyCount(before.monthlyCatchsCount(), month) + 5,
+                monthlyCount(after.monthlyCatchsCount(), month));
+        Assertions.assertEquals(speciesMonthlyCount(before, firstSpeciesId(), month) + 3,
+                speciesMonthlyCount(after, firstSpeciesId(), month));
+        Assertions.assertEquals(speciesMonthlyCount(before, rareSpeciesId, month) + 2,
+                speciesMonthlyCount(after, rareSpeciesId, month));
+        int totalFish = after.caughtSpeciesCount().values().stream().mapToInt(Integer::intValue).sum();
+        int totalMonthly = after.monthlyCatchsCount().values().stream().mapToInt(Integer::intValue).sum();
+        Assertions.assertEquals(totalFish, totalMonthly);
+    }
+
     /**
      * Compares the two given dashboards. Fails if the second one does not have expectedAdditionalCatches more that the first.
      * @param d1 dashboard to compare
@@ -358,14 +447,19 @@ class DashboardResourceTest  extends AbstractCarnetTest {
     }
 
     private UUID createTripWithCatch(UUID waterEntityId, LocalDateTime tripDate) {
+        UUID tripId = createTrip(waterEntityId, tripDate.minusHours(4), tripDate, false);
+        return createCatch(tripId, tripDate, 1);
+    }
+
+    private UUID createTrip(UUID waterEntityId, LocalDateTime begin, LocalDateTime end, boolean hidden) {
         Trip trip = new Trip();
-        trip.setCreatedOn(tripDate);
-        trip.setBeginTimestamp(tripDate.minusHours(4));
-        trip.setEndTimestamp(tripDate);
+        trip.setCreatedOn(end);
+        trip.setBeginTimestamp(begin);
+        trip.setEndTimestamp(end);
         trip.setWaterEntityId(waterEntityId);
-        trip.setName("Trip for waterEntity " + waterEntityId + " " + tripDate.toString());
+        trip.setName("Trip for waterEntity " + waterEntityId + " " + end.toString());
         trip.setType(TripType.Craft);
-        trip.setHidden(false);
+        trip.setHidden(hidden);
         trip.setMode(TripMode.Live);
         trip.setOwnerId(this.userId);
         trip.setWeatherId(this.weathers.stream().limit(1).map(Weather::getId).collect(ImmutableSet.toImmutableSet()).iterator().next());
@@ -373,19 +467,42 @@ class DashboardResourceTest  extends AbstractCarnetTest {
         trip.setEndPosition("POINT(42 42)");
         trip.setSource(DeviceType.web);
         trip.setFrontendVersion("1.0");
-        UUID tripId = tripsDao.create(trip);
+        return tripsDao.create(trip);
+    }
 
+    private UUID createCatch(UUID tripId, LocalDateTime catchDate, int quantity) {
+        return createCatch(tripId, catchDate, firstSpeciesId(), (int) System.currentTimeMillis(), quantity);
+    }
+
+    private UUID createCatch(UUID tripId, LocalDateTime catchDate, UUID speciesId, Integer size, int quantity) {
         Catch aCatch = new Catch();
         aCatch.setTripId(tripId);
-        aCatch.setCreatedOn(tripDate);
-        aCatch.setCatchTimestamp(tripDate);
-        aCatch.setSpeciesId(this.species.stream().limit(1).map(Species::getId).collect(ImmutableSet.toImmutableSet()).iterator().next());
+        aCatch.setCreatedOn(catchDate);
+        aCatch.setCatchTimestamp(catchDate);
+        aCatch.setSpeciesId(speciesId);
         aCatch.setTechniqueId(this.techniques.stream().limit(1).map(Technique::getId).collect(ImmutableSet.toImmutableSet()).iterator().next());
-        aCatch.setSize((int)System.currentTimeMillis());
+        aCatch.setSize(size);
         aCatch.setWeight((int)System.currentTimeMillis());
         aCatch.setKept(true);
         aCatch.setMaillee(Maillage.NON_DEFINI);
+        aCatch.setQuantity(quantity);
         return catchsDao.create(aCatch);
+    }
+
+    private UUID firstSpeciesId() {
+        return this.species.get(0).getId();
+    }
+
+    private static int monthlyCount(Map<Month, Integer> counts, Month month) {
+        return counts.getOrDefault(month, 0);
+    }
+
+    private static int speciesMonthlyCount(Dashboard dashboard, UUID speciesId, Month month) {
+        return monthlyCount(dashboard.monthlyCatchsCountPerSpecies().getOrDefault(speciesId, Map.of()), month);
+    }
+
+    private static int speciesCount(Dashboard dashboard, UUID speciesId) {
+        return dashboard.caughtSpeciesCount().getOrDefault(speciesId, 0);
     }
 
     private Dashboard getPersonalDashboard() {

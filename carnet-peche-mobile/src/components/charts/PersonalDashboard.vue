@@ -45,6 +45,10 @@
         legend="Capturés"
         greenLegend="conservés"
       ></DistributionChart>
+      <p class="card-hint">
+        Nombre de poissons capturés par espèce, en comptant chaque poisson d'une prise
+        saisie en lot.
+      </p>
     </section>
 
     <section class="dashboard-card tone-green">
@@ -52,7 +56,7 @@
         <span>Nombre de prises par mois</span>
         <span class="card-year">{{ year }}</span>
       </h2>
-      <div class="not-enough-data" v-if="monthlySizesOptions.length == 0">
+      <div class="not-enough-data" v-if="monthlyCountOptions.length == 0">
         <span>Pas assez de données</span>
       </div>
       <OptionsList
@@ -69,6 +73,9 @@
         :average="averageCatchsPerTripRounded"
         averageLabel="Nombre moyen de prises par sortie de pêche (Toutes espèces confondues)"
       ></HistogramChart>
+      <p class="card-hint">
+        Toutes les prises de l'année, mesurées ou non, rangées selon le mois de la sortie.
+      </p>
     </section>
 
     <AnglerEffortStatistics
@@ -104,6 +111,9 @@
         :orderedMonths="orderedMonths"
         :is-active-month-condition="isActiveMonth"
       ></HistogramChart>
+      <p class="card-hint">
+        Taille moyenne des prises mesurées, pour les 5 espèces les plus pêchées.
+      </p>
     </section>
 
     <section class="dashboard-card tone-yellow">
@@ -132,6 +142,7 @@
           bottomMode="index"
         />
       </div>
+      <p class="card-hint">Les 5 plus grandes prises mesurées de chaque espèce.</p>
     </section>
 
     <section class="dashboard-card tone-green">
@@ -161,6 +172,7 @@
           bottomMode="index"
         />
       </div>
+      <p class="card-hint">Les 5 prises pesées les plus lourdes de chaque espèce.</p>
     </section>
   </div>
 </template>
@@ -227,7 +239,7 @@ export default class PersonalDashboard extends Vue {
   monthlySizesOptions: OptionItem[] = [];
   monthlyCountOptions: OptionItem[] = [];
   monthlySizes: { [P in Month]?: number } | null = null;
-  monthlyCount: { [P in Month]?: number } | null = null;
+  monthlyCount: { [P in Month]?: { [S in Maillage]?: number } } | null = null;
   picturesPerTrip: PicturePerTripBean[] = [];
 
   // On a besoin de maintenir un index de capture -> sortie
@@ -338,57 +350,46 @@ export default class PersonalDashboard extends Vue {
         whatever:
           this.dashboardData.dashboard.monthlySizesPerMaillage[speciesId],
       });
-      this.monthlyCountOptions.push({
-        id: species.id,
-        name: species.name,
-        alias: species.alias,
-        whatever:
-          this.dashboardData.dashboard.monthlySizesPerMaillage[speciesId],
-      })
     });
     this.monthlySizesOptions = orderBy(
       this.monthlySizesOptions,
       "name"
     );
-    this.monthlyCountOptions = orderBy(
-      this.monthlySizesOptions,
-      "name"
-    );
-    this.monthlyCountOptions.unshift({
-        id: "all",
-        name: "Toutes les espèces",
-        alias: "",
-        whatever:
-          this.computeTotalCountPerMonthAllSpeciesCombined(),
-    });
+    this.monthlyCountOptions = this.buildMonthlyCountOptions();
     this.picturesPerTrip = this.dashboardData.dashboard.picturesPerTrip;
   }
 
-  computeTotalCountPerMonthAllSpeciesCombined() {
-    const monthlyCount = {};
-    const dashboardPerSpecie = this.dashboardData.dashboard.monthlySizesPerMaillage;
-    Object.keys(dashboardPerSpecie).forEach(specie => {     
-      Object.keys(dashboardPerSpecie[specie]).forEach((month) => {
-        // @ts-ignore
-        monthlyCount[month] = monthlyCount[month] ?? {};
-        // @ts-ignore
-         const dashboardForSpeciePerMonth = dashboardPerSpecie[specie][month];
-        
-        // @ts-ignore
-        Object.keys(dashboardForSpeciePerMonth).forEach((maillage) => {
-          // @ts-ignore
-          const countAndAverage = dashboardForSpeciePerMonth[maillage];
-          // @ts-ignore
-          const previousCount = monthlyCount[month]["NON_DEFINI"] ? parseInt(Object.keys(monthlyCount[month]["NON_DEFINI"])[0]) : 0;
-          const newCount = previousCount + parseInt(Object.keys(countAndAverage)[0]);
-          // @ts-ignore
-          monthlyCount[month]["NON_DEFINI"] = {};
-          // @ts-ignore
-          monthlyCount[month]["NON_DEFINI"][newCount] = 0;
-        });
+  /**
+   * Options du graphique « Nombre de prises par mois » : toutes les espèces
+   * capturées, puis le total, à partir des comptes mensuels du backend (#370),
+   * qui incluent les prises non mesurées et les lots.
+   */
+  buildMonthlyCountOptions(): OptionItem[] {
+    const dashboard = this.dashboardData.dashboard;
+    const countsPerSpecies = dashboard.monthlyCatchsCountPerSpecies || {};
+    const options: OptionItem[] = Object.keys(countsPerSpecies)
+      .filter((speciesId) => this.speciesIndex[speciesId])
+      .map((speciesId) => {
+        const species: SpeciesWithAlias = this.speciesIndex[speciesId];
+        return {
+          id: species.id,
+          name: species.name,
+          alias: species.alias,
+          whatever: countsPerSpecies[speciesId],
+        };
       });
-    });
-    return monthlyCount;
+    if (options.length == 0) {
+      return [];
+    }
+    return [
+      {
+        id: "all",
+        name: "Toutes les espèces",
+        alias: "",
+        whatever: dashboard.monthlyCatchsCount || {},
+      },
+      ...orderBy(options, "name"),
+    ];
   }
 
   parseTop(rawTop: { [index: string]: CatchBean[] }): TopEntry[] {
@@ -444,22 +445,10 @@ export default class PersonalDashboard extends Vue {
   }
 
   onMonthlyCountSelected(item: OptionItem) {
-    // Convert Pairs of Avg size / count into total count
-    const monthlyCount = {};
-    // @ts-ignore
-    Object.keys(item.whatever).forEach((month) => {
-      // @ts-ignore
-      monthlyCount[month] = {};
-      // @ts-ignore
-      Object.keys(item.whatever[month]).forEach((maillage) => {
-        // @ts-ignore
-        const countAndAverage = item.whatever[month][maillage];
-         // @ts-ignore
-        const previousCount = monthlyCount[month]["NON_DEFINI"] ?? 0;
-        const newCount = previousCount + parseInt(Object.keys(countAndAverage)[0]);
-         // @ts-ignore
-        monthlyCount[month]["NON_DEFINI"] = newCount;
-      });
+    const countsPerMonth: { [P in Month]?: number } = item.whatever;
+    const monthlyCount: { [P in Month]?: { [S in Maillage]?: number } } = {};
+    (Object.keys(countsPerMonth) as Month[]).forEach((month) => {
+      monthlyCount[month] = { NON_DEFINI: countsPerMonth[month] };
     });
     this.monthlyCount = monthlyCount;
   }
@@ -572,6 +561,11 @@ export default class PersonalDashboard extends Vue {
       }
     }
   }
+}
+
+.card-hint {
+  .statistics-hint();
+  margin-top: 12px;
 }
 
 .dashboard-top-catchs {
