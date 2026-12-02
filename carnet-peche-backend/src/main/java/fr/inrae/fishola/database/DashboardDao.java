@@ -132,6 +132,8 @@ public class DashboardDao  extends AbstractCarnetDao {
         // Legacy field for old applications that do not know maillage
         // This legacy field may be deleted in a few versions.
         builder.monthlySizes(getLegacyMonthlySizesWithoutMaillage(monthlySizes));
+        builder.monthlyCatchsCount(computeMonthlyCounts(monthlyCatchs));
+        builder.monthlyCatchsCountPerSpecies(computeMonthlyCountsPerSpecies(monthlyCatchs));
 
 
         Integer year = LocalDateTime.now().getYear();
@@ -228,6 +230,28 @@ public class DashboardDao  extends AbstractCarnetDao {
      */
     protected static int countFish(Collection<Catch> catches) {
         return catches.stream().mapToInt(DashboardDao::quantityOf).sum();
+    }
+
+    /**
+     * Nombre de poissons par mois de la sortie, toutes espèces confondues, que la
+     * capture soit mesurée ou non (#370).
+     */
+    protected static Map<Month, Integer> computeMonthlyCounts(Multimap<Month, Catch> monthlyCatchs) {
+        Map<Month, Integer> result = Maps.newEnumMap(Month.class);
+        monthlyCatchs.forEach((month, aCatch) -> result.merge(month, quantityOf(aCatch), Integer::sum));
+        return result;
+    }
+
+    /**
+     * Nombre de poissons par espèce déclarée et par mois de la sortie, pour toutes
+     * les espèces et que la capture soit mesurée ou non (#370).
+     */
+    protected static Map<UUID, Map<Month, Integer>> computeMonthlyCountsPerSpecies(Multimap<Month, Catch> monthlyCatchs) {
+        Map<UUID, Map<Month, Integer>> result = new HashMap<>();
+        monthlyCatchs.forEach((month, aCatch) -> result
+                .computeIfAbsent(aCatch.getSpeciesId(), speciesId -> Maps.newEnumMap(Month.class))
+                .merge(month, quantityOf(aCatch), Integer::sum));
+        return result;
     }
 
     /** Nombre de poissons d'une ligne `catch` ; 1 si la quantité n'est pas renseignée. */
