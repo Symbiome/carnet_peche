@@ -372,10 +372,13 @@ export default class MyTripsMapView extends Vue {
     }
 }
 
+// Le z-index ouvre un contexte d'empilement qui garde les contrôles MapLibre
+// sous le menu ; il reste sous la barre de navigation (z-index 30), dont le
+// « + » déborde sur la carte (#367).
 .map {
     position: relative;
     height: 80vh;
-    z-index: 995;
+    z-index: 1;
 }
 
 // Écran large : la carte occupe toute la hauteur laissée par la légende.
