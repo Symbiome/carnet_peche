@@ -23,13 +23,11 @@ package fr.inrae.fishola.database;
 
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableMultiset;
 import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Multimaps;
-import com.google.common.collect.Multiset;
 import com.google.common.collect.Ordering;
 import fr.inrae.fishola.entities.enums.Maillage;
 import fr.inrae.fishola.entities.tables.pojos.Catch;
@@ -64,10 +62,10 @@ import java.util.OptionalDouble;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Singleton
 public class DashboardDao  extends AbstractCarnetDao {
@@ -85,7 +83,7 @@ public class DashboardDao  extends AbstractCarnetDao {
         Multimap<Month, Catch> monthlyCatchs = catchsDao.findMonthlyByUserId(userId, yearFilter, waterEntitiesFilter);
 
         Collection<Catch> allCatches = monthlyCatchs.values();
-        int allCatchsCount = allCatches.size();
+        int allCatchsCount = countFish(allCatches);
 
         Map<UUID, Integer> caughtSpeciesCount = computeDistribution(false, allCatches, aCatch -> true);
         builder.caughtSpeciesCount(caughtSpeciesCount);
@@ -172,7 +170,7 @@ public class DashboardDao  extends AbstractCarnetDao {
         Multimap<Month, Catch> monthlyCatchs = catchsDao.findAll(yearFilter, waterEntitiesFilter);
 
         Collection<Catch> allCatches = monthlyCatchs.values();
-        int allCatchsCount = allCatches.size();
+        int allCatchsCount = countFish(allCatches);
 
         Map<UUID, Integer> caughtSpeciesCount = computeDistribution(true, allCatches, aCatch -> true);
         builder.caughtSpeciesCount(caughtSpeciesCount);
@@ -210,21 +208,32 @@ public class DashboardDao  extends AbstractCarnetDao {
     }
 
 
+    /**
+     * Nombre de poissons par espèce parmi les captures retenues par le prédicat.
+     * Une ligne `catch` saisie en lot compte pour sa {@code quantity} (#369).
+     */
     protected Map<UUID, Integer> computeDistribution(boolean useEditedInBoInformation, Collection<Catch> allCatches, Predicate<Catch> predicate) {
-        Stream<Catch> catchStream = allCatches.stream()
-                .filter(predicate);
-        Stream<UUID> catchSpeciesStream = null;
-        if (useEditedInBoInformation) {
-            catchSpeciesStream = catchStream.map(DashboardDao::editedOrDeclaredSpeciesId);
-        } else {
-            catchSpeciesStream = catchStream.map(Catch::getSpeciesId);
-        }
-        ImmutableMultiset<UUID> caughtSpeciesDistributionSet =
-                catchSpeciesStream.collect(ImmutableMultiset.toImmutableMultiset());
-        Map<UUID, Integer> result = caughtSpeciesDistributionSet.entrySet()
-                .stream()
-                .collect(Collectors.toMap(Multiset.Entry::getElement, Multiset.Entry::getCount));
+        Function<Catch, UUID> speciesOf = useEditedInBoInformation
+                ? DashboardDao::editedOrDeclaredSpeciesId
+                : Catch::getSpeciesId;
+        Map<UUID, Integer> result = allCatches.stream()
+                .filter(predicate)
+                .collect(Collectors.groupingBy(speciesOf, Collectors.summingInt(DashboardDao::quantityOf)));
         return result;
+    }
+
+    /**
+     * Nombre de poissons des captures données : somme des {@code quantity}, et non
+     * nombre de lignes `catch`, comme {@link CatchsDao#countCatchs(UUID)} (#369).
+     */
+    protected static int countFish(Collection<Catch> catches) {
+        return catches.stream().mapToInt(DashboardDao::quantityOf).sum();
+    }
+
+    /** Nombre de poissons d'une ligne `catch` ; 1 si la quantité n'est pas renseignée. */
+    private static int quantityOf(Catch c) {
+        Integer quantity = c.getQuantity();
+        return quantity == null ? 1 : quantity;
     }
 
     protected PaginationResult<DashboardLastTrip> computeLatestTrips(UUID userId, Collection<Catch> allCatches, Optional<Integer> yearFilter, Optional<List<UUID>> waterEntitiesFilter) {
@@ -240,7 +249,7 @@ public class DashboardDao  extends AbstractCarnetDao {
     protected DashboardLastTrip toDashboardLastTrip(Trip trip, ImmutableListMultimap<UUID, Catch> allCatchsIndex) {
         DashboardLastTrip result = ImmutableDashboardLastTrip.builder()
                 .tripId(trip.getId())
-                .catchsCount(allCatchsIndex.get(trip.getId()).size())
+                .catchsCount(countFish(allCatchsIndex.get(trip.getId())))
                 .day(trip.getBeginTimestamp().toLocalDate())
                 .build();
         return result;
