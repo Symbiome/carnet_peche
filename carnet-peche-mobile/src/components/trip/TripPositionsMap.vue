@@ -26,34 +26,36 @@
   place lui-même le point de fin en touchant la carte ou en déplaçant le
   marqueur ; la nouvelle position est émise via `end-position-picked`
   ({ lat, lng }). Le point de début n'est jamais déplaçable ici (il est fixé
-  à la création de la sortie).
+  à la création de la sortie). En mode `editable`, la consigne et la légende
+  sont affichées au-dessus et au-dessous de la carte, jamais par-dessus (#379).
   En mode `approximate` (#275, carte souvenir partagée), aucun marqueur précis :
   les positions sont ramenées sur une grille de 0,1° et dessinées en zones
   floues, à un zoom plafonné, pour ne pas dévoiler le coin de pêche.
   -->
 <template>
-  <div
-    v-if="hasAnyPosition || editable"
-    class="trip-positions-map"
-    :class="{ 'capture-mode': captureMode, approximate: approximate }"
-  >
-    <div ref="mapContainer" class="trip-positions-map-container" />
-    <BaseLayerToggle :baseLayer="baseLayer" @toggle="toggleBase" />
-    <ul v-if="showLegend" class="trip-positions-map-legend">
-      <li v-if="hasBeginPosition">
-        <span class="legend-dot legend-dot-begin" /> Début
-      </li>
-      <li v-if="hasEndPosition || editable">
-        <span class="legend-dot legend-dot-end" /> Fin
-      </li>
-      <li v-if="hasCatches">
-        <span class="legend-dot legend-dot-catch" /> Capture{{ catches.length > 1 ? 's' : '' }}
+  <div v-if="hasAnyPosition || editable" class="trip-positions-map-block">
+    <p v-if="editable" class="trip-positions-map-hint">
+      <i class="icon-map" />
+      Touchez la carte ou faites glisser le point rouge pour indiquer où vous
+      avez terminé votre session
+    </p>
+    <div
+      class="trip-positions-map"
+      :class="{ 'capture-mode': captureMode, approximate: approximate }"
+    >
+      <div ref="mapContainer" class="trip-positions-map-container" />
+      <BaseLayerToggle :baseLayer="baseLayer" @toggle="toggleBase" />
+      <ul v-if="showLegend && !editable" class="trip-positions-map-legend">
+        <li v-for="item in legendItems" :key="item.key">
+          <span class="legend-dot" :class="'legend-dot-' + item.key" /> {{ item.label }}
+        </li>
+      </ul>
+    </div>
+    <ul v-if="editable" class="trip-positions-map-legend below-map">
+      <li v-for="item in legendItems" :key="item.key">
+        <span class="legend-dot" :class="'legend-dot-' + item.key" /> {{ item.label }}
       </li>
     </ul>
-    <span v-if="editable" class="trip-positions-map-hint">
-      <i class="icon-map" />
-      Touchez la carte pour indiquer où vous avez terminé votre session
-    </span>
   </div>
 </template>
 
@@ -97,6 +99,11 @@ const ZONE_RADIUS_PX = 28;
 export interface TripPositionsCatchPoint {
   lat: number;
   lng: number;
+}
+
+interface LegendItem {
+  key: 'begin' | 'end' | 'catch';
+  label: string;
 }
 
 @Component({ emits: ["end-position-picked"], components: { BaseLayerToggle } })
@@ -153,6 +160,20 @@ export default class TripPositionsMap extends Vue {
 
   get showLegend(): boolean {
     return !this.approximate && (this.hasBeginPosition || this.hasEndPosition || this.editable);
+  }
+
+  get legendItems(): LegendItem[] {
+    const items: LegendItem[] = [];
+    if (this.hasBeginPosition) {
+      items.push({ key: 'begin', label: 'Début' });
+    }
+    if (this.hasEndPosition || this.editable) {
+      items.push({ key: 'end', label: 'Fin' });
+    }
+    if (this.hasCatches) {
+      items.push({ key: 'catch', label: this.catches.length > 1 ? 'Captures' : 'Capture' });
+    }
+    return items;
   }
 
   mounted() {
@@ -426,6 +447,7 @@ export default class TripPositionsMap extends Vue {
       .addTo(this.map);
     this.endMarker.getElement().setAttribute('title', 'Point de fin');
     if (this.editable) {
+      this.endMarker.addClassName('trip-positions-map-draggable-marker');
       this.endMarker.on('dragend', () => {
         const p = this.endMarker!.getLngLat();
         this.emitEndPosition(p.lng, p.lat);
@@ -650,23 +672,43 @@ export default class TripPositionsMap extends Vue {
   }
 }
 
-// Au-dessus de la bascule Plan/Satellite, posée en bas à gauche (#199).
+// Saisie du point de fin (#379) : la légende passe sous la carte, en ligne.
+.trip-positions-map-legend.below-map {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 @vertical-margin-small;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+// Consigne au-dessus de la carte, pour ne masquer ni la carte ni les points (#379).
 .trip-positions-map-hint {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 66px;
-  z-index: 500;
-  background-color: @surface-overlay;
-  border-radius: 4px;
-  padding: 6px 10px;
+  margin: @vertical-margin-small 0 0;
   font-size: 0.8rem;
   font-style: italic;
   color: @gunmetal;
-  box-shadow: 0 0 2px #0002;
 
   i {
     margin-right: @margin-x-small;
+  }
+}
+
+// Zone tactile élargie autour du point de fin, sans décaler son ancrage (#379) ;
+// `touch-action: none` réserve le glisser au marqueur plutôt qu'à la page.
+.trip-positions-map :deep(.trip-positions-map-draggable-marker) {
+  cursor: grab;
+  touch-action: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    bottom: -6px;
+    left: -14px;
   }
 }
 </style>
