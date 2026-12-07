@@ -43,6 +43,7 @@ import java.util.stream.Collectors;
 import static fr.inrae.fishola.entities.Tables.FISHOLA_USER;
 import static fr.inrae.fishola.entities.Tables.FISHOLA_USER_FAVORITE_WATER_ENTITIES;
 import static fr.inrae.fishola.entities.Tables.FISHOLA_USER_LICENCES;
+import static fr.inrae.fishola.entities.Tables.RUNNING_TRIP_DRAFT;
 import static fr.inrae.fishola.entities.Tables.WATER_ENTITY;
 
 @Singleton
@@ -117,7 +118,8 @@ public class UsersDao extends AbstractCarnetDao {
 
     /**
      * Anonymise le compte pêcheur : supprime toutes les données personnelles identifiantes
-     * (identité, contact, code postal, permis de pêche téléversés) mais conserve sorties et
+     * (identité, contact, code postal, permis de pêche téléversés, sortie en cours non
+     * validée #378) mais conserve sorties et
      * prises pour les statistiques (arbitrage UFBRMC A9, #188).
      */
     public void safeDeleteByAnonymiseUser(FisholaUser existingUser ) {
@@ -133,6 +135,9 @@ public class UsersDao extends AbstractCarnetDao {
         withDaoNoResult(FisholaUserDao.class, dao -> dao.update(existingUser));
         withContextNoResult(context -> context.deleteFrom(FISHOLA_USER_LICENCES)
                 .where(FISHOLA_USER_LICENCES.USER_ID.eq(existingUser.getId()))
+                .execute());
+        withContextNoResult(context -> context.deleteFrom(RUNNING_TRIP_DRAFT)
+                .where(RUNNING_TRIP_DRAFT.OWNER_ID.eq(existingUser.getId()))
                 .execute());
     }
 

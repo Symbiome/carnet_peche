@@ -69,6 +69,9 @@ public class TripBean {
 
     public Optional<LocalDateTime> saveDelayMarker = Optional.empty();
 
+    // Sortie en cours sauvegardée sur le serveur (#378) : supprimée à la création de la sortie.
+    public Optional<String> runningDraftId = Optional.empty();
+
     // Calculés
     public Optional<LocalDateTime> modifiableUntil;
 
@@ -105,6 +108,7 @@ public class TripBean {
                 ", source=" + source +
                 ", frontendVersion=" + frontendVersion +
                 ", saveDelayMarker=" + saveDelayMarker +
+                ", runningDraftId=" + runningDraftId +
                 ", modifiableUntil=" + modifiableUntil +
                 '}';
     }
