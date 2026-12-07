@@ -1,0 +1,15 @@
+# Connexion du rôle dwh_etl (lecture de quelques tables de `public`,
+# propriétaire du schéma `dwh`). Tout vient de l'environnement : .env généré
+# par Ansible en recette/production, variables exportées en local.
+carnet_peche_dwh:
+  target: default
+  outputs:
+    default:
+      type: postgres
+      host: "{{ env_var('DWH_DB_HOST', 'docker_postgres') }}"
+      port: "{{ env_var('DWH_DB_PORT', '5432') | as_number }}"
+      user: "{{ env_var('DWH_ETL_USER', 'dwh_etl') }}"
+      password: "{{ env_var('DWH_ETL_PASSWORD') }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'fishola') }}"
+      schema: dwh
+      threads: 4

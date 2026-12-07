@@ -1,0 +1,27 @@
+# Data warehouse Darwin Core (DwC-DP) du Carnet de pêche : construit le schéma
+# `dwh` à partir des tables applicatives du schéma `public` de la même base.
+# Architecture, règles RGPD et exploitation : docs/architecture-dwh.md.
+name: carnet_peche_dwh
+version: "1.0.0"
+config-version: 2
+profile: carnet_peche_dwh
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+clean-targets: ["target", "logs"]
+
+vars:
+  dataset_name: "Carnet de pêche - captures des pêcheurs à la ligne (UFBRMC)"
+  angler_entry_embargo: "7 days"
+
+models:
+  carnet_peche_dwh:
+    staging:
+      # Jamais matérialisé : les identifiants des pêcheurs n'existent que dans
+      # les CTE compilées, aucun objet intermédiaire n'est créé en base.
+      +materialized: ephemeral
+    dwc:
+      +schema: dwh
+      +materialized: table
+      +grants:
+        select: ["dwh_reader"]
