@@ -383,6 +383,33 @@ class DashboardResourceTest  extends AbstractCarnetTest {
         Assertions.assertEquals(endYearBefore, speciesCount(this.getPersonalDashboardForYear(beginYear + 1), speciesId));
     }
 
+    @Test
+    @Transactional
+    void testMonthlyCountIncludesUnmeasuredBatchAndRareSpeciesCatches() {
+        // #370 : le nombre de prises par mois compte toutes les captures, pondérées par
+        // quantity, même sans taille et hors des 5 espèces les plus pêchées.
+        LocalDateTime tripDate = LocalDateTime.now().minusYears(5);
+        int year = tripDate.getYear();
+        Month month = tripDate.minusHours(4).getMonth();
+        UUID rareSpeciesId = this.species.get(this.species.size() - 1).getId();
+        Dashboard before = this.getPersonalDashboardForYear(year);
+
+        UUID tripId = createTrip(this.waterEntities.get(0).getId(), tripDate.minusHours(4), tripDate, false);
+        createCatch(tripId, tripDate, firstSpeciesId(), null, 3);
+        createCatch(tripId, tripDate, rareSpeciesId, 25, 2);
+
+        Dashboard after = this.getPersonalDashboardForYear(year);
+        Assertions.assertEquals(monthlyCount(before.monthlyCatchsCount(), month) + 5,
+                monthlyCount(after.monthlyCatchsCount(), month));
+        Assertions.assertEquals(speciesMonthlyCount(before, firstSpeciesId(), month) + 3,
+                speciesMonthlyCount(after, firstSpeciesId(), month));
+        Assertions.assertEquals(speciesMonthlyCount(before, rareSpeciesId, month) + 2,
+                speciesMonthlyCount(after, rareSpeciesId, month));
+        int totalFish = after.caughtSpeciesCount().values().stream().mapToInt(Integer::intValue).sum();
+        int totalMonthly = after.monthlyCatchsCount().values().stream().mapToInt(Integer::intValue).sum();
+        Assertions.assertEquals(totalFish, totalMonthly);
+    }
+
     /**
      * Compares the two given dashboards. Fails if the second one does not have expectedAdditionalCatches more that the first.
      * @param d1 dashboard to compare
@@ -444,13 +471,17 @@ class DashboardResourceTest  extends AbstractCarnetTest {
     }
 
     private UUID createCatch(UUID tripId, LocalDateTime catchDate, int quantity) {
+        return createCatch(tripId, catchDate, firstSpeciesId(), (int) System.currentTimeMillis(), quantity);
+    }
+
+    private UUID createCatch(UUID tripId, LocalDateTime catchDate, UUID speciesId, Integer size, int quantity) {
         Catch aCatch = new Catch();
         aCatch.setTripId(tripId);
         aCatch.setCreatedOn(catchDate);
         aCatch.setCatchTimestamp(catchDate);
-        aCatch.setSpeciesId(firstSpeciesId());
+        aCatch.setSpeciesId(speciesId);
         aCatch.setTechniqueId(this.techniques.stream().limit(1).map(Technique::getId).collect(ImmutableSet.toImmutableSet()).iterator().next());
-        aCatch.setSize((int)System.currentTimeMillis());
+        aCatch.setSize(size);
         aCatch.setWeight((int)System.currentTimeMillis());
         aCatch.setKept(true);
         aCatch.setMaillee(Maillage.NON_DEFINI);
@@ -460,6 +491,14 @@ class DashboardResourceTest  extends AbstractCarnetTest {
 
     private UUID firstSpeciesId() {
         return this.species.get(0).getId();
+    }
+
+    private static int monthlyCount(Map<Month, Integer> counts, Month month) {
+        return counts.getOrDefault(month, 0);
+    }
+
+    private static int speciesMonthlyCount(Dashboard dashboard, UUID speciesId, Month month) {
+        return monthlyCount(dashboard.monthlyCatchsCountPerSpecies().getOrDefault(speciesId, Map.of()), month);
     }
 
     private static int speciesCount(Dashboard dashboard, UUID speciesId) {

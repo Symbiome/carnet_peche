@@ -61,6 +61,15 @@ public interface Dashboard {
 
     Map<UUID, Map<Month, Map<Maillage, Pair<Long, Double>>>> monthlySizesPerMaillage();
 
+    /**
+     * Nombre de poissons capturés par mois, toutes espèces confondues : toutes les
+     * captures, mesurées ou non, pondérées par {@code quantity} (#370).
+     */
+    Map<Month, Integer> monthlyCatchsCount();
+
+    /** Nombre de poissons capturés par espèce déclarée et par mois, comme {@link #monthlyCatchsCount()}. */
+    Map<UUID, Map<Month, Integer>> monthlyCatchsCountPerSpecies();
+
     List<PicturePerTripBean> picturesPerTrip();
 
 }

@@ -243,6 +243,8 @@ export interface Dashboard {
     orderedMonths: Month[];
     monthlySizes: { [index: string]: { [P in Month]?: number } };
     monthlySizesPerMaillage: { [index: string]: { [P in Month]?: { [P in Maillage]?: { [index: string]: number } } } };
+    monthlyCatchsCount: { [P in Month]?: number };
+    monthlyCatchsCountPerSpecies: { [index: string]: { [P in Month]?: number } };
     picturesPerTrip: PicturePerTripBean[];
 }
 
