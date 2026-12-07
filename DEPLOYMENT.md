@@ -127,6 +127,41 @@ national y trouve, dans « Utilisateurs > Inscriptions et import de comptes » :
 
 En recette, l'inscription libre reste ouverte et ces réglages sont inaccessibles.
 
+### Superset
+
+Servi sur `dashboard_domain` / `dashboard_port` (`vars.yml`). Image construite
+depuis `docker/superset` (image officielle épinglée + pilote PostgreSQL +
+`superset_config.py`). Ses métadonnées (tableaux de bord, utilisateurs) vivent
+dans la base `superset` de `docker_postgres`, créée par le playbook, donc
+sauvegardées par pgBackRest. À chaque déploiement, `superset-init` applique les
+migrations Superset avant de démarrer `superset`.
+
+Le vault doit contenir, avant le premier déploiement (valeurs aléatoires,
+distinctes par environnement) :
+
+```bash
+cd ansible
+ansible-vault edit --vault-id recette@.vault_pass_recette inventories/recette/group_vars/all/vault.yml
+# ajouter :
+#   vault_superset_secret_key: "<50 caractères aléatoires>"
+#   vault_superset_db_password: "<32 caractères alphanumériques>"
+#   vault_superset_admin_password: "<mot de passe initial du compte superset_admin_username>"
+#   vault_dwh_etl_password: "<32 caractères alphanumériques>"
+#   vault_dwh_reader_password: "<32 caractères alphanumériques>"
+#   vault_dwh_angler_hash_salt: "<64 caractères aléatoires>"
+```
+
+Les trois dernières servent au data warehouse Darwin Core (rôles `dwh_etl`
+pour dbt et `dwh_reader` pour Superset, sel de pseudonymisation des
+pêcheurs) : voir `docs/architecture-dwh.md`. Ne jamais changer
+`vault_dwh_angler_hash_salt` après le premier déploiement : les identifiants
+pseudonymisés des pêcheurs changeraient dans tout le data warehouse.
+
+Le compte admin n'est créé qu'au premier déploiement : changer ensuite son mot
+de passe dans Superset, le vault ne l'écrase pas. Ne jamais changer
+`vault_superset_secret_key` après le premier déploiement : les mots de passe
+des connexions aux bases enregistrées dans Superset deviendraient illisibles.
+
 ## 3. Mettre à jour le code
 
 Le playbook déploie le code présent sur le serveur, il ne fait ni checkout ni
@@ -331,9 +366,9 @@ service `fishola-backend` de `docker-compose.yml` et dans
 
 ## Limites actuelles
 
-- Superset et Dagster (visés par l'architecture cible, cf. `CLAUDE.md` §2.2)
-  ne sont pas encore implémentés dans ce dépôt : cette stack ne couvre que
-  l'existant (celui que `start_all.sh` lance en local).
+- Dagster (visé par l'architecture cible, cf. `CLAUDE.md` §2.2) n'est pas
+  encore implémenté : le data warehouse Darwin Core est reconstruit chaque
+  nuit par cron (`docs/architecture-dwh.md`).
 - Sauvegardes (§6) : pas encore de copie hors serveur ni d'alerte
   automatique en cas d'échec, à arbitrer avec Adventiel.
 

@@ -1,0 +1,338 @@
+# Darwin Core Data Package (DwC-DP 2025-09-26) tables of the `dwh` schema.
+#
+# Enforced dbt contracts: dbt creates each table with exactly these columns,
+# types and constraints, then fills it from the model's SELECT. Columns and
+# constraints are copied from doc/mcd/dwc_dp_schema.sql, for the 7 tables the
+# Carnet de pêche needs, with these adaptations:
+#   - REFERENCES clauses become `relationships` data tests: dbt rebuilds a table
+#     by swapping it and dropping the old one with CASCADE, which would silently
+#     remove database foreign keys pointing to it.
+#   - ENUM types become TEXT + CHECK, so dbt owns every object of the schema.
+#   - DEFAULT values are set by the models' SELECT (not supported by contracts).
+#   - end_day_of_year checks itself (upstream DDL checks start_day_of_year twice).
+
+version: 2
+
+models:
+  - name: protocol
+    description: "DwC-DP Protocol: data collection method (application, field survey, logbooks)."
+    config:
+      materialized: table
+      contract: {enforced: true}
+    columns:
+      - {name: protocol_id, data_type: text, constraints: [{type: primary_key}]}
+      - {name: protocol_type, data_type: text}
+      - {name: protocol_name, data_type: text}
+      - {name: protocol_description, data_type: text}
+      - {name: protocol_references, data_type: text}
+      - {name: protocol_remarks, data_type: text}
+
+  - name: event
+    description: >
+      DwC-DP Event, three levels: survey session > fishing trip > catch.
+      Each catch is an event so that its exact coordinates and time can be
+      published, since dwc:Occurrence carries no location in DwC-DP.
+    config:
+      materialized: table
+      contract: {enforced: true}
+      indexes:
+        - {columns: [parent_event_id]}
+        - {columns: [event_conducted_by_id]}
+        - {columns: [georeferenced_by_id]}
+        - {columns: [georeference_protocol_id]}
+        - {columns: [geological_context_id]}
+        - {columns: [location_id]}
+    columns:
+      - {name: event_id, data_type: text, constraints: [{type: primary_key}]}
+      - name: parent_event_id
+        data_type: text
+        data_tests:
+          - relationships: {arguments: {to: ref('event'), field: event_id}}
+      - {name: preferred_event_name, data_type: text}
+      - {name: event_category, data_type: text}
+      - {name: event_type, data_type: text}
+      - {name: dataset_name, data_type: text}
+      - {name: dataset_id, data_type: text}
+      - {name: field_number, data_type: text}
+      - {name: event_conducted_by, data_type: text}
+      - {name: event_conducted_by_id, data_type: text}
+      - {name: event_date, data_type: text}
+      - {name: event_time, data_type: text}
+      - {name: start_day_of_year, data_type: smallint, constraints: [{type: check, expression: "start_day_of_year BETWEEN 1 AND 366"}]}
+      - {name: end_day_of_year, data_type: smallint, constraints: [{type: check, expression: "end_day_of_year BETWEEN 1 AND 366"}]}
+      - {name: year, data_type: smallint}
+      - {name: month, data_type: smallint, constraints: [{type: check, expression: "month BETWEEN 1 AND 12"}]}
+      - {name: day, data_type: smallint, constraints: [{type: check, expression: "day BETWEEN 1 AND 31"}]}
+      - {name: verbatim_event_date, data_type: text}
+      - {name: verbatim_locality, data_type: text}
+      - {name: verbatim_elevation, data_type: text}
+      - {name: verbatim_depth, data_type: text}
+      - {name: verbatim_coordinates, data_type: text}
+      - {name: verbatim_latitude, data_type: text}
+      - {name: verbatim_longitude, data_type: text}
+      - {name: verbatim_coordinate_system, data_type: text}
+      - {name: verbatim_srs, data_type: text}
+      - {name: georeference_verification_status, data_type: text}
+      - {name: habitat, data_type: text}
+      - {name: event_effort, data_type: text}
+      - {name: field_notes, data_type: text}
+      - {name: event_references, data_type: text}
+      - {name: event_remarks, data_type: text}
+      - {name: location_id, data_type: text}
+      - {name: higher_geography_id, data_type: text}
+      - {name: higher_geography, data_type: text}
+      - {name: continent, data_type: text}
+      - {name: water_body, data_type: text}
+      - {name: island_group, data_type: text}
+      - {name: island, data_type: text}
+      - {name: country, data_type: text}
+      - {name: country_code, data_type: char(2)}
+      - {name: state_province, data_type: text}
+      - {name: county, data_type: text}
+      - {name: municipality, data_type: text}
+      - {name: locality, data_type: text}
+      - {name: site_number, data_type: text}
+      - {name: minimum_elevation_in_meters, data_type: numeric, constraints: [{type: check, expression: "minimum_elevation_in_meters BETWEEN -430 AND 8850"}]}
+      - {name: maximum_elevation_in_meters, data_type: numeric, constraints: [{type: check, expression: "maximum_elevation_in_meters BETWEEN -430 AND 8850"}]}
+      - {name: vertical_datum, data_type: text}
+      - {name: minimum_depth_in_meters, data_type: numeric, constraints: [{type: check, expression: "minimum_depth_in_meters BETWEEN 0 AND 11000"}]}
+      - {name: maximum_depth_in_meters, data_type: numeric, constraints: [{type: check, expression: "maximum_depth_in_meters BETWEEN 0 AND 11000"}]}
+      - {name: minimum_distance_above_surface_in_meters, data_type: numeric}
+      - {name: maximum_distance_above_surface_in_meters, data_type: numeric}
+      - {name: location_remarks, data_type: text}
+      - {name: decimal_latitude, data_type: numeric, constraints: [{type: check, expression: "decimal_latitude BETWEEN -90 AND 90"}]}
+      - {name: decimal_longitude, data_type: numeric, constraints: [{type: check, expression: "decimal_longitude BETWEEN -180 AND 180"}]}
+      - {name: geodetic_datum, data_type: text}
+      - {name: coordinate_uncertainty_in_meters, data_type: numeric, constraints: [{type: check, expression: "coordinate_uncertainty_in_meters > 0 AND coordinate_uncertainty_in_meters <= 20037509"}]}
+      - {name: coordinate_precision, data_type: numeric, constraints: [{type: check, expression: "coordinate_precision BETWEEN 0 AND 90"}]}
+      - {name: point_radius_spatial_fit, data_type: numeric, constraints: [{type: check, expression: "point_radius_spatial_fit = 0 OR point_radius_spatial_fit >= 1"}]}
+      - {name: footprint_wkt, data_type: text}
+      - {name: footprint_srs, data_type: text}
+      - {name: footprint_spatial_fit, data_type: numeric, constraints: [{type: check, expression: "footprint_spatial_fit >= 0"}]}
+      - {name: georeferenced_by, data_type: text}
+      - {name: georeferenced_by_id, data_type: text}
+      - {name: georeferenced_date, data_type: text}
+      - {name: georeference_protocol, data_type: text}
+      - {name: georeference_protocol_id, data_type: text}
+      - {name: georeference_sources, data_type: text}
+      - {name: georeference_remarks, data_type: text}
+      - {name: preferred_spatial_representation, data_type: text}
+      - {name: geological_context_id, data_type: text}
+      - {name: feedback_url, data_type: text}
+      - {name: information_withheld, data_type: text}
+      - {name: data_generalizations, data_type: text}
+
+  - name: event_protocol
+    description: "DwC-DP EventProtocol: links each trip event to its collection protocol."
+    config:
+      materialized: table
+      contract: {enforced: true}
+      indexes:
+        - {columns: [event_id]}
+        - {columns: [protocol_id]}
+    columns:
+      - name: event_id
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships: {arguments: {to: ref('event'), field: event_id}}
+      - name: protocol_id
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships: {arguments: {to: ref('protocol'), field: protocol_id}}
+
+  - name: survey
+    description: "DwC-DP Survey: sampling effort of a fishing trip (duration, rods, weather, absence reporting)."
+    config:
+      materialized: table
+      contract: {enforced: true}
+      indexes:
+        - {columns: [event_id]}
+        - {columns: [identified_by_id]}
+        - {columns: [sampling_performed_by_id]}
+        - {columns: [sampling_effort_protocol_id]}
+    columns:
+      - {name: survey_id, data_type: text, constraints: [{type: primary_key}]}
+      - name: event_id
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships: {arguments: {to: ref('event'), field: event_id}}
+      - {name: site_count, data_type: smallint, constraints: [{type: check, expression: "site_count >= 1"}]}
+      - {name: site_nesting_description, data_type: text}
+      - {name: verbatim_site_descriptions, data_type: text}
+      - {name: verbatim_site_names, data_type: text}
+      - {name: geospatial_scope_area_value, data_type: numeric, constraints: [{type: check, expression: "geospatial_scope_area_value >= 0"}]}
+      - {name: geospatial_scope_area_unit, data_type: text}
+      - {name: total_area_sampled_value, data_type: numeric, constraints: [{type: check, expression: "total_area_sampled_value >= 0"}]}
+      - {name: total_area_sampled_unit, data_type: text}
+      - {name: reported_extreme_conditions, data_type: text}
+      - {name: reported_weather, data_type: text}
+      - {name: event_duration_value, data_type: numeric, constraints: [{type: check, expression: "event_duration_value >= 0"}]}
+      - {name: event_duration_unit, data_type: text}
+      - {name: taxon_completeness_reported, data_type: text, constraints: [{type: check, expression: "taxon_completeness_reported IN ('not reported', 'reported complete', 'reported incomplete')"}]}
+      - {name: taxon_completeness_protocols, data_type: text}
+      - {name: is_absence_reported, data_type: boolean}
+      - {name: absent_taxa, data_type: text}
+      - {name: has_non_target_taxa, data_type: boolean}
+      - {name: non_target_taxa, data_type: text}
+      - {name: are_non_target_taxa_fully_reported, data_type: boolean}
+      - {name: has_non_target_organisms, data_type: boolean}
+      - {name: verbatim_target_scope, data_type: text}
+      - {name: identified_by, data_type: text}
+      - {name: identified_by_id, data_type: text}
+      - {name: identification_references, data_type: text}
+      - {name: compilation_types, data_type: text}
+      - {name: compilation_source_types, data_type: text}
+      - {name: inventory_types, data_type: text}
+      - {name: protocol_names, data_type: text}
+      - {name: protocol_descriptions, data_type: text}
+      - {name: protocol_references, data_type: text}
+      - {name: is_abundance_reported, data_type: boolean}
+      - {name: is_abundance_cap_reported, data_type: boolean}
+      - {name: abundance_cap, data_type: smallint, constraints: [{type: check, expression: "abundance_cap >= 0"}]}
+      - {name: is_vegetation_cover_reported, data_type: boolean}
+      - {name: is_least_specific_target_category_quantity_inclusive, data_type: boolean}
+      - {name: has_vouchers, data_type: boolean}
+      - {name: voucher_institutions, data_type: text}
+      - {name: has_material_samples, data_type: boolean}
+      - {name: material_sample_types, data_type: text}
+      - {name: sample_size_value, data_type: text}
+      - {name: sample_size_unit, data_type: text}
+      - {name: sampling_performed_by, data_type: text}
+      - {name: sampling_performed_by_id, data_type: text}
+      - {name: is_sampling_effort_reported, data_type: boolean}
+      - {name: sampling_effort_protocol, data_type: text}
+      - {name: sampling_effort_protocol_id, data_type: text}
+      - {name: sampling_effort_value, data_type: numeric, constraints: [{type: check, expression: "sampling_effort_value >= 0"}]}
+      - {name: sampling_effort_unit, data_type: text}
+      - {name: information_withheld, data_type: text}
+      - {name: data_generalizations, data_type: text}
+      - {name: feedback_url, data_type: text}
+
+  - name: survey_target
+    description: "DwC-DP SurveyTarget: species targeted by the angler during a trip."
+    config:
+      materialized: table
+      contract: {enforced: true}
+      indexes:
+        - {columns: [survey_id]}
+    columns:
+      - {name: survey_target_id, data_type: text, constraints: [{type: not_null}]}
+      - {name: survey_id, data_type: text}
+      - {name: survey_target_type, data_type: text}
+      - {name: survey_target_type_iri, data_type: text}
+      - {name: survey_target_type_source, data_type: text}
+      - {name: survey_target_value, data_type: text}
+      - {name: survey_target_value_iri, data_type: text}
+      - {name: survey_target_value_source, data_type: text}
+      - {name: survey_target_unit, data_type: text}
+      - {name: survey_target_unit_iri, data_type: text}
+      - {name: survey_target_unit_source, data_type: text}
+      - {name: include_or_exclude, data_type: text, constraints: [{type: not_null}, {type: check, expression: "include_or_exclude IN ('include', 'exclude')"}]}
+      - {name: is_survey_target_fully_reported, data_type: boolean}
+
+  - name: occurrence
+    description: "DwC-DP Occurrence: one row per catch (or lot of catches), attached to its catch event."
+    config:
+      materialized: table
+      contract: {enforced: true}
+      indexes:
+        - {columns: [event_id]}
+        - {columns: [is_part_of_occurrence_id]}
+        - {columns: [survey_target_id]}
+        - {columns: [recorded_by_id]}
+        - {columns: [organism_id]}
+        - {columns: [identified_by_id]}
+        - {columns: [taxon_id]}
+    columns:
+      - {name: occurrence_id, data_type: text, constraints: [{type: primary_key}]}
+      - name: event_id
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships: {arguments: {to: ref('event'), field: event_id}}
+      - name: is_part_of_occurrence_id
+        data_type: text
+        data_tests:
+          - relationships: {arguments: {to: ref('occurrence'), field: occurrence_id}}
+      - {name: survey_target_id, data_type: text}
+      - {name: recorded_by, data_type: text}
+      - {name: recorded_by_id, data_type: text}
+      - {name: organism_quantity, data_type: text}
+      - {name: organism_quantity_type, data_type: text}
+      - {name: sex, data_type: text}
+      - {name: life_stage, data_type: text}
+      - {name: reproductive_condition, data_type: text}
+      - {name: caste, data_type: text}
+      - {name: behavior, data_type: text}
+      - {name: vitality, data_type: text}
+      - {name: establishment_means, data_type: text}
+      - {name: degree_of_establishment, data_type: text}
+      - {name: pathway, data_type: text}
+      - {name: substrate, data_type: text}
+      - {name: occurrence_status, data_type: text, constraints: [{type: not_null}, {type: check, expression: "occurrence_status IN ('detected', 'present', 'not detected', 'absent')"}]}
+      - {name: occurrence_references, data_type: text}
+      - {name: information_withheld, data_type: text}
+      - {name: data_generalizations, data_type: text}
+      - {name: occurrence_remarks, data_type: text}
+      - {name: organism_id, data_type: text}
+      - {name: organism_scope, data_type: text}
+      - {name: organism_name, data_type: text}
+      - {name: cause_of_death, data_type: text}
+      - {name: organism_remarks, data_type: text}
+      - {name: verbatim_identification, data_type: text}
+      - {name: taxon_formula, data_type: text}
+      - {name: identified_by, data_type: text}
+      - {name: identified_by_id, data_type: text}
+      - {name: date_identified, data_type: text}
+      - {name: identification_references, data_type: text}
+      - {name: identification_verification_status, data_type: text}
+      - {name: identification_remarks, data_type: text}
+      - {name: taxon_id, data_type: text}
+      - {name: scientific_name_id, data_type: text}
+      - {name: scientific_name, data_type: text}
+      - {name: scientific_name_authorship, data_type: text}
+      - {name: vernacular_name, data_type: text}
+      - {name: taxon_rank, data_type: text}
+      - {name: external_classification_source, data_type: text}
+      - {name: feedback_url, data_type: text}
+
+  - name: occurrence_assertion
+    description: "DwC-DP OccurrenceAssertion: measurements of a catch (total length, weight, released, lot size bounds)."
+    config:
+      materialized: table
+      contract: {enforced: true}
+      indexes:
+        - {columns: [occurrence_id]}
+        - {columns: [assertion_by_id]}
+        - {columns: [assertion_protocol_id]}
+        - {columns: [assertion_type]}
+    columns:
+      - name: occurrence_id
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships: {arguments: {to: ref('occurrence'), field: occurrence_id}}
+      - {name: assertion_id, data_type: text, constraints: [{type: primary_key}]}
+      - {name: verbatim_assertion_type, data_type: text}
+      - {name: assertion_type, data_type: text, constraints: [{type: not_null}]}
+      - {name: assertion_type_iri, data_type: text}
+      - {name: assertion_type_source, data_type: text}
+      - {name: assertion_made_date, data_type: text}
+      - {name: assertion_effective_date, data_type: text}
+      - {name: assertion_value, data_type: text}
+      - {name: assertion_value_iri, data_type: text}
+      - {name: assertion_value_source, data_type: text}
+      - {name: assertion_value_numeric, data_type: numeric}
+      - {name: assertion_unit, data_type: text}
+      - {name: assertion_unit_iri, data_type: text}
+      - {name: assertion_unit_source, data_type: text}
+      - {name: assertion_error, data_type: text}
+      - {name: assertion_by, data_type: text}
+      - {name: assertion_by_id, data_type: text}
+      - {name: assertion_protocols, data_type: text}
+      - {name: assertion_protocol_id, data_type: text}
+      - {name: assertion_references, data_type: text}
+      - {name: assertion_remarks, data_type: text}
