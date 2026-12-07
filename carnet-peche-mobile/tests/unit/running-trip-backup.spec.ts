@@ -110,6 +110,17 @@ describe("RunningTripBackup.push", () => {
     expect(put).toHaveBeenCalledTimes(1);
   });
 
+  it("garde la sortie et refait l'envoi après une session expirée", async () => {
+    db.creations.set(Constants.RUNNING_ID, runningTrip("d1", 2));
+    put.mockRejectedValueOnce({ status: 401 });
+    await RunningTripBackup.push();
+    expect(db.creations.get(Constants.RUNNING_ID).catchs).toHaveLength(2);
+
+    await RunningTripBackup.flush();
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(put.mock.calls[1][1].content.catchs).toHaveLength(2);
+  });
+
   it("refait un envoi qui a échoué au passage suivant", async () => {
     db.creations.set(Constants.RUNNING_ID, runningTrip("d1", 1));
     put.mockRejectedValueOnce({ networkError: true });
