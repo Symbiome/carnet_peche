@@ -34,5 +34,7 @@ export default interface TripMeta {
     finishedAt?: string;
     beginLatitude?: number;
     beginLongitude?: number;
+    // Copie serveur de la sortie en cours (#378), attribué au démarrage de la sortie.
+    runningDraftId?: string;
 
 }

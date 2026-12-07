@@ -37,6 +37,12 @@ ThemeService.init();
 // #123 : les versions précédentes mémorisaient le mot de passe en clair.
 forgetStoredPassword();
 
+// #378 : demande au navigateur de ne pas purger le stockage (sortie en cours).
+navigator.storage?.persist?.().then(
+  (persisted) => console.debug("Stockage persistant :", persisted),
+  (error) => console.warn("Stockage persistant refusé", error)
+);
+
 const app = createApp(App);
 app.component("no-menu-layout", NoMenuLayout);
 app.component("default-layout", DefaultLayout);

@@ -31,6 +31,7 @@ import com.google.common.collect.Sets;
 import fr.inrae.fishola.database.CatchsDao;
 import fr.inrae.fishola.database.HydroSearchDao;
 import fr.inrae.fishola.database.ReferentialDao;
+import fr.inrae.fishola.database.RunningTripDraftsDao;
 import fr.inrae.fishola.database.TripsDao;
 import fr.inrae.fishola.entities.enums.DeviceType;
 import fr.inrae.fishola.entities.enums.IdentificationCertainty;
@@ -109,6 +110,9 @@ public class TripResource extends AbstractCarnetResource {
 
     @Inject
     protected HydroSearchDao hydroSearchDao;
+
+    @Inject
+    protected RunningTripDraftsDao runningTripDraftsDao;
 
     @GET
     @Path("/")
@@ -298,6 +302,9 @@ public class TripResource extends AbstractCarnetResource {
             // On reçoit un échantillon, on incrémente l'identifiant de l'utilisateur
             usersDao.increaseSampleBaseId(userId);
         }
+
+        // La sortie en cours sauvegardée pendant la saisie (#378) devient cette sortie.
+        trip.runningDraftId.ifPresent(draftId -> runningTripDraftsDao.delete(userId, draftId));
 
         // Réévaluation des badges (#146) : toutes les captures de la sortie sont
         // désormais persistées.

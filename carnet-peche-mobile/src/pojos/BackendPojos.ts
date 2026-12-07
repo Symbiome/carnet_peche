@@ -61,6 +61,7 @@ export interface TripBean {
     source: DeviceType;
     frontendVersion?: string;
     saveDelayMarker?: Date;
+    runningDraftId?: string;
     modifiableUntil?: Date;
 }
 
@@ -73,6 +74,11 @@ export interface TripLight {
     durationInSeconds: number;
     catchsCount: number;
     modifiable: boolean;
+}
+
+export interface RunningTripDraft {
+    draftId: string;
+    content: { [index: string]: any };
 }
 
 export interface TripSettings {

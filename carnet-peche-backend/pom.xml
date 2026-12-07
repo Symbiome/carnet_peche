@@ -417,6 +417,7 @@
                         <class>fr.inrae.fishola.rest.trips.CatchBean</class>
                         <class>fr.inrae.fishola.rest.trips.TripBean</class>
                         <class>fr.inrae.fishola.rest.trips.TripLight</class>
+                        <class>fr.inrae.fishola.rest.trips.RunningTripDraft</class>
                         <class>fr.inrae.fishola.rest.referential.TripSettings</class>
                         <class>fr.inrae.fishola.rest.referential.SpeciesWithAlias</class>
                         <class>fr.inrae.fishola.entities.tables.pojos.WaterEntity</class>
