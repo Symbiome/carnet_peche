@@ -50,7 +50,7 @@ export const ONBOARDING_SLIDES: OnboardingSlide[] = [
   {
     emoji: "🔒",
     title: "Vos données restent anonymes",
-    text: "Vos captures sont utilisées de façon anonymisée par les fédérations et les scientifiques, pour la connaissance et la gestion des milieux.",
+    text: "Vos captures sont utilisées de façon anonymisée par les fédérations et les scientifiques, pour la connaissance et la gestion des milieux. La carte de vos sorties n'est visible que par vous, et vous pouvez autoriser ou non la géolocalisation de vos prises dans les réglages de votre téléphone.",
   },
   {
     emoji: "🎣",
