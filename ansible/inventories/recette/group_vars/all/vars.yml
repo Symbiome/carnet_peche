@@ -55,6 +55,13 @@ postgres_db: fishola
 # variantes -alpine.
 postgres_image: postgis/postgis:18-3.6
 
+# --- Superset (dashboard_domain / dashboard_port ci-dessus) -----------------
+# Compte administrateur créé au premier déploiement seulement (mot de passe
+# initial : vault_superset_admin_password). Le changer ensuite dans l'UI
+# Superset ne le fait pas réécraser par les déploiements suivants.
+superset_admin_username: admin
+superset_admin_email: arthur@symbiome.eu
+
 # --- Mail (recette : capturé par le Maildev embarqué, aucun vrai SMTP) -------
 # smtp_host: maildev
 # smtp_port: 1025

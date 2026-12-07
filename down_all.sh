@@ -31,6 +31,14 @@ else
   echo "    maildev not running."
 fi
 
+# Superset est lancé en --rm : `stop` le supprime ; dashboards et comptes
+# restent dans la base superset du PostgreSQL local.
+if [ -n "$(docker ps -q -f name='^superset-carnet-peche$')" ]; then
+  docker stop superset-carnet-peche >/dev/null && echo "    superset-carnet-peche stopped."
+else
+  echo "    superset-carnet-peche not running."
+fi
+
 # PostgreSQL : on stoppe le conteneur ; les données restent dans le volume
 # (redémarrage via start_all.sh / start_db.sh).
 if [ -n "$(docker ps -q -f name="^${DB_CONTAINER}$")" ]; then

@@ -31,6 +31,7 @@ import com.google.common.collect.Sets;
 import fr.inrae.fishola.database.CatchsDao;
 import fr.inrae.fishola.database.HydroSearchDao;
 import fr.inrae.fishola.database.ReferentialDao;
+import fr.inrae.fishola.database.RunningTripDraftsDao;
 import fr.inrae.fishola.database.TripsDao;
 import fr.inrae.fishola.entities.enums.DeviceType;
 import fr.inrae.fishola.entities.enums.IdentificationCertainty;
@@ -109,6 +110,9 @@ public class TripResource extends AbstractCarnetResource {
 
     @Inject
     protected HydroSearchDao hydroSearchDao;
+
+    @Inject
+    protected RunningTripDraftsDao runningTripDraftsDao;
 
     @GET
     @Path("/")
@@ -299,6 +303,9 @@ public class TripResource extends AbstractCarnetResource {
             usersDao.increaseSampleBaseId(userId);
         }
 
+        // La sortie en cours sauvegardée pendant la saisie (#378) devient cette sortie.
+        trip.runningDraftId.ifPresent(draftId -> runningTripDraftsDao.delete(userId, draftId));
+
         // Réévaluation des badges (#146) : toutes les captures de la sortie sont
         // désormais persistées.
         gamificationEngine.evaluateForUser(userId);
@@ -354,24 +361,9 @@ public class TripResource extends AbstractCarnetResource {
         existingTrip.setAllSpecies(trip.allSpecies);
         existingTrip.setWeatherId(trip.weatherId.orElse(null));
 
-        // On ne met pas à jour les coordonnées de début/fin de sortie car ce n'est pas modifiable dans l'application
-
         tripsDao.updateTrip(existingTrip);
 
-        // Validation hydrographique (#9) : le point de départ ne change pas, mais
-        // l'entité rattachée peut être corrigée au PUT — on recalcule l'attribution
-        // pour ne pas laisser snapped_position / river_section_id / hydro_validation
-        // pointer sur l'ancienne entité (mise à NULL si trop loin pour un snap).
-        Double beginLat = existingTrip.getBeginLatitude();
-        Double beginLng = existingTrip.getBeginLongitude();
-        if (beginLat != null && beginLng != null && trip.waterEntityId != null) {
-            hydroSearchDao.computeTripAttribution(beginLat, beginLng, trip.waterEntityId)
-                    .ifPresentOrElse(
-                            attr -> tripsDao.updateHydroAttribution(tripId,
-                                    toWktPoint(attr.snappedLng(), attr.snappedLat()),
-                                    attr.riverSectionId(), attr.hydroValidation()),
-                            () -> tripsDao.clearHydroAttribution(tripId));
-        }
+        updatePositionsAndHydroAttribution(tripId, existingTrip, trip);
         // L'entité rattachée a pu changer : on ré-estampille le département (#159)
         // avant de traiter les captures, qui en héritent à défaut de GPS propre.
         tripsDao.stampDepartment(tripId);
@@ -425,6 +417,36 @@ public class TripResource extends AbstractCarnetResource {
 
         Response response = wrapEntity(replacements, userIdAndRenewal);
         return response;
+    }
+
+    /**
+     * Points de début et de fin déplacés sur la carte de la sortie (#380) : un point
+     * absent de la requête est conservé. L'attribution hydrographique (#9) est
+     * recalculée depuis le point de début, qui a pu bouger, et pour l'entité
+     * rattachée, qui a pu être corrigée ; elle est vidée si l'entité est trop loin.
+     *
+     * @param tripId       sortie mise à jour
+     * @param existingTrip sortie avant la mise à jour
+     * @param trip         sortie reçue
+     */
+    private void updatePositionsAndHydroAttribution(UUID tripId, Trip existingTrip, TripBean trip) {
+        String beginWkt = (trip.beginLatitude.isPresent() && trip.beginLongitude.isPresent())
+                ? toWktPoint(trip.beginLongitude.get(), trip.beginLatitude.get()) : null;
+        String endWkt = (trip.endLatitude.isPresent() && trip.endLongitude.isPresent())
+                ? toWktPoint(trip.endLongitude.get(), trip.endLatitude.get()) : null;
+        if (beginWkt != null || endWkt != null) {
+            tripsDao.updatePositions(tripId, beginWkt, endWkt);
+        }
+        Double beginLat = beginWkt != null ? trip.beginLatitude.get() : existingTrip.getBeginLatitude();
+        Double beginLng = beginWkt != null ? trip.beginLongitude.get() : existingTrip.getBeginLongitude();
+        if (beginLat != null && beginLng != null && trip.waterEntityId != null) {
+            hydroSearchDao.computeTripAttribution(beginLat, beginLng, trip.waterEntityId)
+                    .ifPresentOrElse(
+                            attr -> tripsDao.updateHydroAttribution(tripId,
+                                    toWktPoint(attr.snappedLng(), attr.snappedLat()),
+                                    attr.riverSectionId(), attr.hydroValidation()),
+                            () -> tripsDao.clearHydroAttribution(tripId));
+        }
     }
 
     private void updateAndCreateFromIncomingCatchBeans(UUID tripId, TripBean trip, Collection<CatchBean> incomingCatchBeans, ImmutableMap<UUID, Catch> existingCatchsIndex, Set<UUID> updatedCatchsIds, Map<String, UUID> replacements, LocalDateTime tripBeginTimestamp, LocalDateTime tripEndTimestamp) {

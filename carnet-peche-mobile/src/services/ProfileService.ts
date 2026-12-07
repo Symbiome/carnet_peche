@@ -21,6 +21,7 @@
 import AbstractCarnetService from "@/services/AbstractCarnetService";
 import UserProfile from "@/pojos/UserProfile";
 import TripsService from "./TripsService";
+import RunningTripBackup from "./RunningTripBackup";
 import FishingLicenceService from "./FishingLicenceService";
 import { UserSettings, UpdatePasswordBean, RegistrationStatus, WaterEntity as Lake } from "@/pojos/BackendPojos";
 import UserRegister from "@/pojos/UserRegister";
@@ -211,6 +212,7 @@ export default class ProfileService extends AbstractCarnetService {
       this.backendPost("/v1/security/logout").then(() => {
         UserProfile.unsetCurrent();
         TripsService.cancelCreations();
+        RunningTripBackup.forgetSession();
         resolve();
       }, reject);
     });

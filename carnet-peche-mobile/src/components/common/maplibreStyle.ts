@@ -257,12 +257,27 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * Vrai si l'appareil sait survoler (souris, pavé tactile), faux sur un écran
+ * seulement tactile.
+ */
+export function deviceCanHover(): boolean {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(hover: hover)').matches;
+}
+
+/**
  * Branche l'infobulle de survol des entités hydro (nom + type) sur une carte.
  * `pointer-events: none` (CSS `.hydro-hover-popup`) pour ne jamais capter le
- * clic sous le curseur. Sans effet sur tactile (pas d'événement de survol).
+ * clic sous le curseur. Rien n'est branché sur un écran seulement tactile
+ * (#379) : le navigateur y simule un `mousemove` à chaque toucher, et
+ * l'infobulle restait affichée sur le point touché, par-dessus les marqueurs.
  * Retourne une fonction de nettoyage à appeler à la destruction de la carte.
  */
 export function attachHydroHover(map: MlMap): () => void {
+    if (!deviceCanHover()) {
+        return () => {};
+    }
     let popup: Popup | null = null;
 
     const onMouseMove = (e: any) => {

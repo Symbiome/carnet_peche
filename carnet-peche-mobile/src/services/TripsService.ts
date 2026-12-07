@@ -40,6 +40,7 @@ import ReferentialService from "@/services/ReferentialService";
 import NetworkStatusService from "@/services/NetworkStatusService";
 import ProfileService from "@/services/ProfileService";
 import GeolocationService from "@/services/GeolocationService";
+import RunningTripBackup from "@/services/RunningTripBackup";
 
 import moment from "moment";
 
@@ -367,6 +368,7 @@ export default class TripsService extends AbstractCarnetService {
         this.getDatabase()
           .onCreationTrip.put(tripBean)
           .then(() => {
+            RunningTripBackup.push();
             resolve();
           }, reject);
       });
@@ -385,6 +387,9 @@ export default class TripsService extends AbstractCarnetService {
           .onCreationTrip.put(trip)
           .then((savedId) => {
             console.debug("Sauvegardé dans onCreationTrip", savedId);
+            if (savedId == Constants.RUNNING_ID) {
+              RunningTripBackup.push();
+            }
             resolve(savedId);
           }, reject);
       } else {
@@ -429,7 +434,18 @@ export default class TripsService extends AbstractCarnetService {
     this.getDatabase().onCreationTrip.delete(Constants.RUNNING_ID);
   }
 
-  static cancelCreations() {
+  /** Abandon de la sortie en création ou en cours : sa copie serveur est supprimée (#378). */
+  static cancelCreations(): Promise<void> {
+    return this.getDatabase()
+      .onCreationTrip.get(Constants.RUNNING_ID)
+      .then((runningTrip?: TripBean) => {
+        RunningTripBackup.discard(runningTrip?.runningDraftId);
+        this.clearCreations();
+      });
+  }
+
+  /** Vide les sorties en création, sans toucher à la copie serveur de la sortie en cours. */
+  static clearCreations() {
     this.deleteDirtyTrip();
     this.deleteRunningTrip();
   }
@@ -443,6 +459,7 @@ export default class TripsService extends AbstractCarnetService {
   ) {
     if (trip.id == Constants.NEW_TRIP_ID) {
       trip.id = Constants.RUNNING_ID;
+      trip.runningDraftId = RunningTripBackup.newDraftId();
 
       const finish = () => {
         TripsService.saveTripSpecies(trip, () => {
@@ -567,8 +584,11 @@ export default class TripsService extends AbstractCarnetService {
         if (NetworkStatusService.isOffline() && !trip.hydroValidation) {
           trip.hydroValidation = "PENDING";
         }
+        // La copie serveur de la sortie en cours (#378) est supprimée par la
+        // création de la sortie, ou après sa synchronisation.
+        RunningTripBackup.close(trip.runningDraftId);
         this.sendTrip(trip).then((savedTripId) => {
-          this.cancelCreations();
+          this.clearCreations();
           resolve(savedTripId);
         }, reject);
       };
@@ -627,8 +647,8 @@ export default class TripsService extends AbstractCarnetService {
       // laisserait cette promesse ne jamais se régler ; `syncInProgress`
       // resterait à `true` et toutes les synchronisations suivantes seraient
       // ignorées jusqu'au redémarrage de l'application.
-      this.getDatabase()
-        .dirtyTrips.toArray()
+      RunningTripBackup.settled()
+        .then(() => this.getDatabase().dirtyTrips.toArray())
         .then((dirtyTrips) => {
           try {
             if (dirtyTrips && dirtyTrips.length > 0) {
@@ -875,10 +895,25 @@ export default class TripsService extends AbstractCarnetService {
     return this.backendDelete(`/v1/trips`, tripIds);
   }
 
+  /**
+   * Sortie en cours du téléphone ; absente (stockage vidé), elle est reprise
+   * depuis sa copie serveur (#378).
+   */
+  static getLocalOrRestoredRunningTrip(): Promise<TripMain | undefined> {
+    const db = this.getDatabase();
+    return db.onCreationTrip.get(Constants.RUNNING_ID).then((runningTrip) => {
+      if (runningTrip) {
+        return runningTrip;
+      }
+      return RunningTripBackup.restore().then((restored) =>
+        restored ? db.onCreationTrip.get(Constants.RUNNING_ID) : undefined
+      );
+    });
+  }
+
   static getRunningTrip(): Promise<TripMain> {
     return new Promise<TripMain>((resolve, reject) => {
-      this.getDatabase()
-        .onCreationTrip.get(Constants.RUNNING_ID)
+      this.getLocalOrRestoredRunningTrip()
         .then((runningTrip) => {
           if (runningTrip) {
             if (runningTrip.mode == "Live") {

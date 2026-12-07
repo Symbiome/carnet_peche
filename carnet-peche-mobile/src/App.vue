@@ -45,6 +45,7 @@ import OfflineBanner from "@/components/layout/OfflineBanner.vue";
 
 import TripsService from "@/services/TripsService";
 import PicturesService from "@/services/PicturesService";
+import RunningTripBackup from "@/services/RunningTripBackup";
 import FeedbackService from "@/services/FeedbackService";
 import KeyboardManager from "@/services/KeyboardManager";
 
@@ -182,6 +183,7 @@ export default class AppView extends Vue {
 
   checkOutOfSyncTrips() {
     this.syncTripsThenPictures(false);
+    RunningTripBackup.flush();
   }
 
   /** « Synchroniser maintenant » : sans attendre la fin du délai de modification d'une sortie. */

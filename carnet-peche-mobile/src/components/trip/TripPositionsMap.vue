@@ -23,37 +23,70 @@
   points de capture (bleu) d'une sortie (#86, captures ajoutées en #173 pour
   l'export PDF). Même fond de carte que la saisie d'une prise (fonds IGN +
   réseau hydro, bascule Plan/Satellite). En mode `editable`, l'utilisateur
-  place lui-même le point de fin en touchant la carte ou en déplaçant le
-  marqueur ; la nouvelle position est émise via `end-position-picked`
-  ({ lat, lng }). Le point de début n'est jamais déplaçable ici (il est fixé
-  à la création de la sortie).
+  déplace les points de début et de fin en les faisant glisser, ou place celui
+  qu'il a choisi (Départ ou Fin) en touchant la carte (#380) ; les nouvelles
+  positions sont émises via `begin-position-picked` et `end-position-picked`
+  ({ lat, lng }). En mode `editable`, la consigne et la légende sont affichées
+  au-dessus et au-dessous de la carte, jamais par-dessus (#379).
+  Le bouton plein écran (#380) affiche le même bloc sur tout l'écran, dans la
+  page (téléporté dans <body>) : l'API Fullscreen n'existe pas sur iPhone.
   En mode `approximate` (#275, carte souvenir partagée), aucun marqueur précis :
   les positions sont ramenées sur une grille de 0,1° et dessinées en zones
   floues, à un zoom plafonné, pour ne pas dévoiler le coin de pêche.
   -->
 <template>
-  <div
-    v-if="hasAnyPosition || editable"
-    class="trip-positions-map"
-    :class="{ 'capture-mode': captureMode, approximate: approximate }"
-  >
-    <div ref="mapContainer" class="trip-positions-map-container" />
-    <BaseLayerToggle :baseLayer="baseLayer" @toggle="toggleBase" />
-    <ul v-if="showLegend" class="trip-positions-map-legend">
-      <li v-if="hasBeginPosition">
-        <span class="legend-dot legend-dot-begin" /> Début
-      </li>
-      <li v-if="hasEndPosition || editable">
-        <span class="legend-dot legend-dot-end" /> Fin
-      </li>
-      <li v-if="hasCatches">
-        <span class="legend-dot legend-dot-catch" /> Capture{{ catches.length > 1 ? 's' : '' }}
-      </li>
-    </ul>
-    <span v-if="editable" class="trip-positions-map-hint">
-      <i class="icon-map" />
-      Touchez la carte pour indiquer où vous avez terminé votre session
-    </span>
+  <div v-if="hasAnyPosition || editable" class="trip-positions-map-block">
+    <Teleport to="body" :disabled="!fullscreen">
+      <div class="trip-positions-map-frame" :class="{ fullscreen: fullscreen }">
+        <div v-if="editable" class="trip-positions-map-editor">
+          <p class="trip-positions-map-hint">
+            <i class="icon-map" />
+            Touchez la carte pour placer le point {{ target === 'begin' ? 'de départ' : 'de fin' }},
+            ou faites glisser un point
+          </p>
+          <div class="trip-positions-map-target" role="radiogroup" aria-label="Point à placer">
+            <button
+              v-for="choice in targetChoices"
+              :key="choice.key"
+              type="button"
+              role="radio"
+              :aria-checked="target === choice.key"
+              :class="{ selected: target === choice.key }"
+              @click="target = choice.key"
+            >
+              <span class="legend-dot" :class="'legend-dot-' + choice.key" /> {{ choice.label }}
+            </button>
+          </div>
+        </div>
+        <div
+          class="trip-positions-map"
+          :class="{ 'capture-mode': captureMode, approximate: approximate }"
+        >
+          <div ref="mapContainer" class="trip-positions-map-container" />
+          <BaseLayerToggle :baseLayer="baseLayer" @toggle="toggleBase" />
+          <button
+            v-if="!captureMode"
+            type="button"
+            class="trip-positions-map-fullscreen-toggle"
+            :title="fullscreen ? 'Quitter le plein écran' : 'Agrandir la carte'"
+            :aria-label="fullscreen ? 'Quitter le plein écran' : 'Agrandir la carte'"
+            @click="toggleFullscreen"
+          >
+            <i :class="fullscreen ? 'icon-plus close-icon' : 'icon-fullscreen'" />
+          </button>
+          <ul v-if="showLegend && !editable" class="trip-positions-map-legend">
+            <li v-for="item in legendItems" :key="item.key">
+              <span class="legend-dot" :class="'legend-dot-' + item.key" /> {{ item.label }}
+            </li>
+          </ul>
+        </div>
+        <ul v-if="editable" class="trip-positions-map-legend below-map">
+          <li v-for="item in legendItems" :key="item.key">
+            <span class="legend-dot" :class="'legend-dot-' + item.key" /> {{ item.label }}
+          </li>
+        </ul>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -99,13 +132,25 @@ export interface TripPositionsCatchPoint {
   lng: number;
 }
 
-@Component({ emits: ["end-position-picked"], components: { BaseLayerToggle } })
+interface LegendItem {
+  key: 'begin' | 'end' | 'catch';
+  label: string;
+}
+
+type PositionTarget = 'begin' | 'end';
+
+const TARGET_CHOICES: { key: PositionTarget; label: string }[] = [
+  { key: 'begin', label: 'Départ' },
+  { key: 'end', label: 'Fin' },
+];
+
+@Component({ emits: ["begin-position-picked", "end-position-picked"], components: { BaseLayerToggle } })
 export default class TripPositionsMap extends Vue {
   @Prop() beginLatitude?: number;
   @Prop() beginLongitude?: number;
   @Prop() endLatitude?: number;
   @Prop() endLongitude?: number;
-  /** Si vrai, le point de fin est plaçable/déplaçable par l'utilisateur (#86). */
+  /** Si vrai, les points de début et de fin sont plaçables/déplaçables par l'utilisateur (#86, #380). */
   @Prop({ default: false }) editable: boolean;
   /** Centre de repli quand aucune position n'existe encore (ex. centroïde du plan d'eau). */
   @Prop() centerLat?: number;
@@ -129,6 +174,10 @@ export default class TripPositionsMap extends Vue {
   // couches ajoutées : préalable au cadrage final et à la capture (#193).
   private ready: Promise<void> | null = null;
   baseLayer: BaseLayer = 'plan';
+  /** Point placé au toucher de la carte (#380) : le départ tant qu'il manque, la fin sinon. */
+  target: PositionTarget = 'end';
+  fullscreen = false;
+  readonly targetChoices = TARGET_CHOICES;
 
   get hasBeginPosition(): boolean {
     return this.beginLatitude != null && this.beginLongitude != null;
@@ -155,13 +204,29 @@ export default class TripPositionsMap extends Vue {
     return !this.approximate && (this.hasBeginPosition || this.hasEndPosition || this.editable);
   }
 
+  get legendItems(): LegendItem[] {
+    const items: LegendItem[] = [];
+    if (this.hasBeginPosition) {
+      items.push({ key: 'begin', label: 'Début' });
+    }
+    if (this.hasEndPosition || this.editable) {
+      items.push({ key: 'end', label: 'Fin' });
+    }
+    if (this.hasCatches) {
+      items.push({ key: 'catch', label: this.catches.length > 1 ? 'Captures' : 'Capture' });
+    }
+    return items;
+  }
+
   mounted() {
+    this.target = this.hasBeginPosition ? 'end' : 'begin';
     if (this.hasAnyPosition || this.editable) {
       this.$nextTick(() => this.initMap());
     }
   }
 
   beforeUnmount() {
+    window.removeEventListener('keydown', this.onKeydown);
     this.beginMarker?.remove();
     this.endMarker?.remove();
     this.detachHydroHover?.();
@@ -232,10 +297,35 @@ export default class TripPositionsMap extends Vue {
       });
     });
     if (this.editable) {
-      this.map.on('click', (e) => {
-        this.setEndMarker(e.lngLat.lng, e.lngLat.lat);
-        this.emitEndPosition(e.lngLat.lng, e.lngLat.lat);
-      });
+      this.map.on('click', (e) => this.placeTarget(e.lngLat.lng, e.lngLat.lat));
+    }
+  }
+
+  /** Place au toucher de la carte le point choisi, départ ou fin (#380). */
+  private placeTarget(lng: number, lat: number) {
+    if (this.target === 'begin') {
+      this.setBeginMarker(lng, lat);
+      this.$emit('begin-position-picked', { lat, lng });
+    } else {
+      this.setEndMarker(lng, lat);
+      this.emitEndPosition(lng, lat);
+    }
+  }
+
+  /** Affiche la carte sur tout l'écran ou la remet dans la page (#380). */
+  toggleFullscreen() {
+    this.fullscreen = !this.fullscreen;
+    if (this.fullscreen) {
+      window.addEventListener('keydown', this.onKeydown);
+    } else {
+      window.removeEventListener('keydown', this.onKeydown);
+    }
+    this.$nextTick(() => this.map?.resize());
+  }
+
+  private onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && this.fullscreen) {
+      this.toggleFullscreen();
     }
   }
 
@@ -399,18 +489,22 @@ export default class TripPositionsMap extends Vue {
       return;
     }
     if (this.hasBeginPosition) {
-      if (this.beginMarker) {
-        this.beginMarker.setLngLat([this.beginLongitude!, this.beginLatitude!]);
-      } else {
-        this.beginMarker = markRaw(new maplibregl.Marker({ color: BEGIN_COLOR }))
-          .setLngLat([this.beginLongitude!, this.beginLatitude!])
-          .addTo(this.map);
-        this.beginMarker.getElement().setAttribute('title', 'Point de départ');
-      }
+      this.setBeginMarker(this.beginLongitude!, this.beginLatitude!);
     }
     if (this.hasEndPosition) {
       this.setEndMarker(this.endLongitude!, this.endLatitude!);
     }
+  }
+
+  private setBeginMarker(lng: number, lat: number) {
+    if (!this.map) {
+      return;
+    }
+    if (this.beginMarker) {
+      this.beginMarker.setLngLat([lng, lat]);
+      return;
+    }
+    this.beginMarker = this.createMarker(BEGIN_COLOR, 'Point de départ', lng, lat, 'begin-position-picked');
   }
 
   private setEndMarker(lng: number, lat: number) {
@@ -421,16 +515,23 @@ export default class TripPositionsMap extends Vue {
       this.endMarker.setLngLat([lng, lat]);
       return;
     }
-    this.endMarker = markRaw(new maplibregl.Marker({ color: END_COLOR, draggable: this.editable }))
+    this.endMarker = this.createMarker(END_COLOR, 'Point de fin', lng, lat, 'end-position-picked');
+  }
+
+  /** Marqueur de début ou de fin, déplaçable en mode `editable` (#86, #380). */
+  private createMarker(color: string, title: string, lng: number, lat: number, pickedEvent: string): Marker {
+    const marker = markRaw(new maplibregl.Marker({ color, draggable: this.editable }))
       .setLngLat([lng, lat])
-      .addTo(this.map);
-    this.endMarker.getElement().setAttribute('title', 'Point de fin');
+      .addTo(this.map!);
+    marker.getElement().setAttribute('title', title);
     if (this.editable) {
-      this.endMarker.on('dragend', () => {
-        const p = this.endMarker!.getLngLat();
-        this.emitEndPosition(p.lng, p.lat);
+      marker.addClassName('trip-positions-map-draggable-marker');
+      marker.on('dragend', () => {
+        const p = marker.getLngLat();
+        this.$emit(pickedEvent, { lat: p.lat, lng: p.lng });
       });
     }
+    return marker;
   }
 
   private emitEndPosition(lng: number, lat: number) {
@@ -650,23 +751,138 @@ export default class TripPositionsMap extends Vue {
   }
 }
 
-// Au-dessus de la bascule Plan/Satellite, posée en bas à gauche (#199).
-.trip-positions-map-hint {
+// Plein écran (#380) : le bloc, téléporté dans <body>, couvre tout l'écran,
+// barres de l'app comprises ; la carte prend la hauteur restante.
+.trip-positions-map-frame.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + @margin-small) @margin-small
+    calc(env(safe-area-inset-bottom) + @margin-small);
+  background-color: @white-smoke;
+  // Hors de #app une fois téléporté : la police de l'app n'est plus héritée.
+  font-family: @font-family;
+
+  .trip-positions-map {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .trip-positions-map-legend.below-map {
+    margin-bottom: 0;
+  }
+}
+
+.trip-positions-map-fullscreen-toggle {
   position: absolute;
-  left: 10px;
+  top: 10px;
   right: 10px;
-  bottom: 66px;
   z-index: 500;
-  background-color: @surface-overlay;
-  border-radius: 4px;
-  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background-color: @pelorous;
+  color: @white;
+  border: none;
+  border-radius: 22px;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 1px 4px #0004;
+
+  &:hover {
+    background-color: @terra-cotta;
+  }
+
+  .close-icon {
+    transform: rotate(45deg);
+  }
+}
+
+// Choix du point placé au toucher de la carte (#380).
+.trip-positions-map-target {
+  display: flex;
+  gap: @margin-small;
+  margin-top: @margin-x-small;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 16px;
+    border: 2px solid @pale-sky;
+    border-radius: 22px;
+    background-color: @surface;
+    color: @gunmetal;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    &.selected {
+      border-color: @pelorous;
+      font-weight: bold;
+    }
+  }
+
+  .legend-dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+  }
+
+  .legend-dot-begin {
+    background-color: @carnet-green;
+  }
+
+  .legend-dot-end {
+    background-color: @carnet-red;
+  }
+}
+
+// Saisie des points (#379) : la légende passe sous la carte, en ligne.
+.trip-positions-map-legend.below-map {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 @vertical-margin-small;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+// Consigne au-dessus de la carte, pour ne masquer ni la carte ni les points (#379).
+.trip-positions-map-hint {
+  margin: @vertical-margin-small 0 0;
   font-size: 0.8rem;
   font-style: italic;
   color: @gunmetal;
-  box-shadow: 0 0 2px #0002;
 
   i {
     margin-right: @margin-x-small;
+  }
+}
+
+// Zone tactile élargie autour du point de fin, sans décaler son ancrage (#379) ;
+// `touch-action: none` réserve le glisser au marqueur plutôt qu'à la page.
+.trip-positions-map :deep(.trip-positions-map-draggable-marker) {
+  cursor: grab;
+  touch-action: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    bottom: -6px;
+    left: -14px;
   }
 }
 </style>

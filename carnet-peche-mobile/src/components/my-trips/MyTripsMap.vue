@@ -31,11 +31,6 @@
             <div class="loader" />
             Chargement de la carte...
         </span>
-        <div id="info" class="info" v-if="validMarkers.length > 0" v-show="showPersonnalMapWarning">
-            Cette carte n'est pas visible par les autres pêcheurs.
-            Pour rappel, vous pouvez autoriser ou non la géolocalisation des prises dans les paramètres système de l'application.
-            <i class="icon icon-plus close" @click="showPersonnalMapWarning = false"></i>
-        </div>
         <div class="map" v-if="validMarkers.length > 0">
             <div ref="mapContainer" class="mtm-container" />
             <BaseLayerToggle :baseLayer="baseLayer" @toggle="toggleBase" />
@@ -108,7 +103,6 @@ export default class MyTripsMapView extends Vue {
 
     validMarkers: CatchMarker[] = [];
     invalidMarkers: CatchMarker[] = [];
-    showPersonnalMapWarning = true;
     mapIsLoading = false;
     baseLayer: BaseLayer = 'plan';
 
@@ -351,50 +345,30 @@ export default class MyTripsMapView extends Vue {
 
 <!-- Add "scoped" attribute to limit CSS to this component only -->
 <style scoped lang="less">
-.info {
-    position: absolute;
-    right: 50px;
-    width: 70vw;
-    z-index: 997;
-    padding: 20px;
-    margin-top: 10px;
-    margin-bottom: 10px;
-    border: 2px solid @very-light-grey;
-    background-color: @white-smoke;
-    border-radius: 10px;
+// La carte occupe la hauteur laissée par la légende. Sur mobile, la légende
+// reste au-dessus de la barre de navigation et de son « + » (#379).
+.pane {
+    height: 100%;
+    padding-bottom: calc(@footer-height + @footer-button-overhang);
 
-    .close {
-        transform: rotate(45deg);
-        cursor: pointer;
-        position: absolute;
-        top: 5px;
-        right: 5px;
-    }
-}
-
-.map {
-    position: relative;
-    height: 80vh;
-    z-index: 995;
-}
-
-// Écran large : la carte occupe toute la hauteur laissée par la légende.
-@media screen and (min-width: @desktop-min-width) {
-    .pane {
-        height: 100%;
+    @media screen and (min-width: @desktop-min-width) {
         padding-bottom: @margin-small;
     }
+}
 
-    .map {
-        flex: 1 1 auto;
-        height: auto;
-        min-height: 0;
-    }
+// Le z-index ouvre un contexte d'empilement qui garde les contrôles MapLibre
+// sous le menu ; il reste sous la barre de navigation (z-index 30), dont le
+// « + » déborde sur la carte (#367).
+.map {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    z-index: 1;
+}
 
-    .legend,
-    .error-markers {
-        flex: none;
-    }
+.legend,
+.error-markers {
+    flex: none;
 }
 
 .mtm-container {

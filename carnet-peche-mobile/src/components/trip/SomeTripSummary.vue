@@ -134,6 +134,7 @@
       v-bind:editable="!readonly"
       v-bind:centerLat="currentLake ? currentLake.latitude : undefined"
       v-bind:centerLng="currentLake ? currentLake.longitude : undefined"
+      v-on:begin-position-picked="onBeginPositionPicked"
       v-on:end-position-picked="onEndPositionPicked"
     />
   </div>
@@ -226,6 +227,14 @@ export default class SomeTripSummary extends Vue {
     // déclenchée par le parent au « Terminer », pas à la sélection.
     this.trip.lakeId = lake ? lake.id : "";
     this.currentLake = lake || null;
+  }
+
+  // Point de début déplacé par l'utilisateur sur la carte (#380). Il n'est pas
+  // projeté ici : le serveur recalcule depuis ce point l'attribution
+  // hydrographique de la sortie (#9). La sauvegarde est déclenchée par le parent.
+  onBeginPositionPicked(coords: { lat: number; lng: number }) {
+    this.trip.beginLatitude = coords.lat;
+    this.trip.beginLongitude = coords.lng;
   }
 
   // Point de fin placé par l'utilisateur sur la carte (#86). On le projette

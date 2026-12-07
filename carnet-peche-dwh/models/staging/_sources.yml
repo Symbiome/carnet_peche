@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: carnet_peche
+    description: >
+      Tables applicatives (schéma `public`, migrations Flyway du backend).
+      Le rôle dwh_etl n'a le droit de lire que ces tables, et seulement les
+      colonnes id et exclude_from_exports de fishola_user (carnet-peche-dwh/sql/grants.sql).
+    schema: public
+    tables:
+      - name: trip
+      - name: catch
+      - name: species
+      - name: water_entity
+      - name: weather
+      - name: departement
+      - name: trip_expected_species
+      - name: fishola_user

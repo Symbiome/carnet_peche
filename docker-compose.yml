@@ -13,6 +13,20 @@
 # carnet-peche-admin/target/dist-demo, que les Dockerfile.demo se contentent de
 # copier). Sans ce build, `docker compose build` échoue sur ces 3 services.
 
+x-superset: &superset
+  build: ./docker/superset
+  image: carnet-peche-superset:6.1.0
+  environment:
+    SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?SUPERSET_SECRET_KEY manquant dans .env}
+    SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:?SUPERSET_DB_PASSWORD manquant dans .env}
+    SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:-admin}
+    SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:?SUPERSET_ADMIN_EMAIL manquant dans .env}
+    SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:?SUPERSET_ADMIN_PASSWORD manquant dans .env}
+    # Connexion aux données : rôle dwh_reader, lecture seule du schéma dwh.
+    DWH_READER_PASSWORD: ${DWH_READER_PASSWORD:?DWH_READER_PASSWORD manquant dans .env}
+    POSTGRES_DB: ${POSTGRES_DB:-fishola}
+  networks: [fishola]
+
 services:
   # Nommé docker_postgres pour matcher l'hôte JDBC déjà codé en dur dans les profils
   # %dev/%demo de carnet-peche-backend/src/main/resources/application.properties —
@@ -129,46 +143,72 @@ services:
       - "0.0.0.0:${ADMIN_PORT:-8082}:80"
     networks: [fishola]
 
-  # ===========================================================================
-  # Superset - Apache Superset BI dashboard
-  # Metadata lives in the superset database on the host PostgreSQL.
-  # network_mode: host so the container reaches Postgres via localhost
-  # already used by chartdb.
-  # ===========================================================================
-  # superset:
-  #   image: apache/superset:latest
-  #   container_name: symbiome_superset
-  #   restart: unless-stopped
-  #   network_mode: host
+  # Apache Superset : tableaux de bord sur les captures. Image locale
+  # (docker/superset) = image officielle + pilote PostgreSQL + superset_config.py.
+  # Métadonnées (dashboards, utilisateurs) dans la base « superset » de
+  # docker_postgres, créée par Ansible avant le démarrage de la stack et donc
+  # sauvegardée par pgBackRest avec le reste du cluster.
+  #
+  # superset-init (one-shot, rejoué à chaque `up`) : migrations du schéma de
+  # métadonnées, compte admin initial (ignoré s'il existe déjà), rôles et
+  # permissions, puis connexion « Carnet de pêche DWH » (rôle dwh_reader,
+  # schéma dwh uniquement ; URI réalignée sur le .env à chaque `up`).
+  # superset ne démarre qu'une fois cette étape réussie.
+  superset-init:
+    <<: *superset
+    restart: "no"
+    depends_on:
+      docker_postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - >-
+        superset db upgrade
+        && superset fab create-admin
+        --username "$$SUPERSET_ADMIN_USERNAME"
+        --email "$$SUPERSET_ADMIN_EMAIL"
+        --password "$$SUPERSET_ADMIN_PASSWORD"
+        --firstname Admin --lastname Superset
+        && superset init
+        && superset set-database-uri
+        --database_name "Carnet de pêche DWH"
+        --uri "$$(python -c 'from superset_config import build_dwh_database_uri; print(build_dwh_database_uri())')"
 
-  #   environment:
-  #     - SUPERSET_SECRET_KEY=${SUPERSET_SECRET_KEY}
-  #     - SUPERSET_PORT=${SUPERSET_PORT:-8089}
-  #     - SUPERSET_LOAD_EXAMPLES=no
+  superset:
+    <<: *superset
+    restart: unless-stopped
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+    ports:
+      - "0.0.0.0:${DASHBOARD_PORT:-8088}:8088"
+    volumes:
+      - superset_home:/app/superset_home
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8088/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
-  #     - DATABASE_DIALECT=postgresql
-  #     - DATABASE_HOST=localhost
-  #     - DATABASE_PORT=${POSTGRES_PORT:-5432}
-  #     - DATABASE_DB=${POSTGRES_DB_SUPERSET:-superset}
-  #     - DATABASE_USER=${POSTGRES_USER_SUPERSET:-superset}
-  #     - DATABASE_PASSWORD=${POSTGRES_PASSWORD_SUPERSET}
+  # dbt : reconstruit le data warehouse Darwin Core (schéma dwh) à partir des
+  # tables de public, avec le rôle dwh_etl. Jamais démarré par `up` (profil
+  # etl) : lancé par la crontab de déploiement, ou à la main avec
+  # `docker compose run --rm dwh-dbt build` (cf. docs/architecture-dwh.md).
+  dwh-dbt:
+    build: ./carnet-peche-dwh
+    image: carnet-peche-dwh-dbt:1.11.17
+    profiles: [etl]
+    depends_on:
+      docker_postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fishola}
+      DWH_ETL_PASSWORD: ${DWH_ETL_PASSWORD:?DWH_ETL_PASSWORD manquant dans .env}
+      DWH_ANGLER_HASH_SALT: ${DWH_ANGLER_HASH_SALT:?DWH_ANGLER_HASH_SALT manquant dans .env}
+    networks: [fishola]
 
-  #     - ADMIN_USERNAME=${SUPERSET_ADMIN_USERNAME:-admin}
-  #     - ADMIN_EMAIL=${SUPERSET_ADMIN_EMAIL:-arthur@symbiome.eu}
-  #     - ADMIN_PASSWORD=${SUPERSET_ADMIN_PASSWORD}
-  #     - ADMIN_FIRSTNAME=Admin
-  #     - ADMIN_LASTNAME=User
-
-  #   volumes:
-  #     - /opt/symbiome/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
-  #     - superset_home:/app/superset_home
-
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "curl -f http://localhost:${SUPERSET_PORT:-8089}/health || exit 1"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 60s
   # Recette uniquement : COMPOSE_PROFILES=recette dans le .env. Absent en
   # production, où les mails partent par le vrai SMTP.
   maildev:
@@ -182,6 +222,7 @@ services:
 volumes:
   fishola_pgdata:
   fishola_pgbackrest:
+  superset_home:
 
 networks:
   fishola:

@@ -164,20 +164,55 @@
         chdir: "{{ project_dir }}"
       changed_when: true
 
-    - name: Démarrer la stack
-      ansible.builtin.command:
-        cmd: docker compose up -d --remove-orphans
-        chdir: "{{ project_dir }}"
-      changed_when: true
-
-    - name: Attendre que docker_postgres soit prêt
-      # --wait limité à docker_postgres (prérequis des étapes pgBackRest qui
-      # suivent) : sur toute la stack, un conteneur annexe en mauvaise santé
-      # (ex. maildev) ferait échouer le déploiement.
+    - name: Démarrer docker_postgres et attendre qu'il soit prêt
+      # Avant le reste de la stack : la base de métadonnées Superset doit
+      # exister avant superset-init. --wait limité à docker_postgres
+      # (prérequis aussi des étapes pgBackRest) : sur toute la stack, un
+      # conteneur annexe en mauvaise santé (ex. maildev) ferait échouer le
+      # déploiement.
       ansible.builtin.command:
         cmd: docker compose up -d --wait docker_postgres
         chdir: "{{ project_dir }}"
       changed_when: false
+
+    - name: Créer le rôle et la base de métadonnées Superset
+      # Idempotent : CREATE seulement s'ils manquent ; le mot de passe est
+      # réaligné sur le vault à chaque déploiement. SQL passé sur stdin pour
+      # ne pas exposer le mot de passe dans la ligne de commande.
+      ansible.builtin.command:
+        cmd: "{{ pg_exec }} psql -v ON_ERROR_STOP=1 -d postgres"
+        chdir: "{{ project_dir }}"
+        stdin: |
+          SELECT 'CREATE ROLE superset LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'superset')\gexec
+          ALTER ROLE superset WITH LOGIN PASSWORD '{{ vault_superset_db_password }}';
+          SELECT 'CREATE DATABASE superset OWNER superset' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'superset')\gexec
+      register: _superset_db
+      changed_when: "'CREATE' in _superset_db.stdout"
+      no_log: true
+
+    - name: Créer les rôles du data warehouse (dbt et Superset)
+      # dwh_etl (dbt) et dwh_reader (connexion de données Superset). Mêmes
+      # principes que ci-dessus ; leurs droits sont donnés après les
+      # migrations Flyway (carnet-peche-dwh/sql/grants.sql).
+      ansible.builtin.command:
+        cmd: "{{ pg_exec }} psql -v ON_ERROR_STOP=1 -d postgres"
+        chdir: "{{ project_dir }}"
+        stdin: |
+          SELECT 'CREATE ROLE dwh_etl LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'dwh_etl')\gexec
+          ALTER ROLE dwh_etl WITH LOGIN PASSWORD '{{ vault_dwh_etl_password }}';
+          SELECT 'CREATE ROLE dwh_reader LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'dwh_reader')\gexec
+          ALTER ROLE dwh_reader WITH LOGIN PASSWORD '{{ vault_dwh_reader_password }}';
+      register: _dwh_roles
+      changed_when: "'CREATE' in _dwh_roles.stdout"
+      no_log: true
+
+    - name: Démarrer la stack
+      # superset-init (migrations + admin initial) tourne avant superset :
+      # un échec ici fait échouer le déploiement.
+      ansible.builtin.command:
+        cmd: docker compose up -d --remove-orphans
+        chdir: "{{ project_dir }}"
+      changed_when: true
 
     - name: Attendre la fin des migrations Flyway (backend démarré)
       # Flyway tourne au démarrage du backend : les tables species et
@@ -205,6 +240,41 @@
         chdir: "{{ project_dir }}"
       when: _species_count.stdout | int == 0
       changed_when: true
+
+    - name: Donner les droits du data warehouse (schéma dwh, lecture de public)
+      # Après Flyway : les tables de public lues par dbt doivent exister.
+      ansible.builtin.shell:
+        cmd: "{{ pg_exec }} psql -d {{ postgres_db }} -v ON_ERROR_STOP=1 < carnet-peche-dwh/sql/grants.sql"
+        chdir: "{{ project_dir }}"
+      changed_when: false
+
+    - name: Construire l'image dbt du data warehouse
+      # Service du profil etl : ignoré par le `docker compose build` global,
+      # le nommer explicitement active son profil.
+      ansible.builtin.command:
+        cmd: "docker compose build {{ '--no-cache' if force_rebuild | default(false) else '' }} dwh-dbt"
+        chdir: "{{ project_dir }}"
+      changed_when: true
+
+    - name: Construire le data warehouse Darwin Core (dbt build)
+      # Tables du schéma dwh + tests de cohérence ; un échec fait échouer le
+      # déploiement (détail dans la sortie de dbt).
+      ansible.builtin.command:
+        cmd: docker compose run --rm dwh-dbt build
+        chdir: "{{ project_dir }}"
+      changed_when: true
+
+    - name: Planifier la reconstruction nocturne du data warehouse
+      # Après les sauvegardes de 3 h. DOCKER_HOST explicite : la crontab n'a
+      # pas l'environnement de la session (installation Docker rootless).
+      ansible.builtin.cron:
+        name: "fishola - data warehouse dbt build"
+        minute: "30"
+        hour: "4"
+        job: >-
+          cd {{ project_dir | realpath }}
+          && DOCKER_HOST={{ _docker_host.stdout }} docker compose run --rm dwh-dbt build
+          >> ~/fishola-dwh.log 2>&1
 
     - name: Vérifier si la stanza pgBackRest existe déjà
       ansible.builtin.command:
@@ -243,6 +313,7 @@
           - "Front pêcheur : {{ app_domain }} (port local {{ mobile_port }})"
           - "Front admin   : {{ admin_domain }} (port local {{ admin_port }})"
           - "API backend   : {{ api_domain }}/api/v1/status (port local {{ backend_port }})"
+          - "Superset      : {{ dashboard_domain }} (port local {{ dashboard_port }}, compte {{ superset_admin_username }})"
           - "Sauvegardes   : planifiées par le service pgbackrest (docker compose logs pgbackrest)"
           - "Vérifier que ce mapping domaine -> port correspond bien au reverse proxy Adventiel."
           - "Prochaine étape : ./health_check.sh --local puis ./health_check.sh"
