@@ -34,9 +34,7 @@ def pin_dwh_database_uuid():
         from superset.models.core import Database
 
         database = (
-            db.session.query(Database)
-            .filter_by(database_name=DWH_DATABASE_NAME)
-            .one()
+            db.session.query(Database).filter_by(database_name=DWH_DATABASE_NAME).one()
         )
         if database.uuid != DWH_DATABASE_UUID:
             database.uuid = DWH_DATABASE_UUID
