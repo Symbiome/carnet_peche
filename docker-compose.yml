@@ -152,7 +152,8 @@ services:
   # superset-init (one-shot, rejoué à chaque `up`) : migrations du schéma de
   # métadonnées, compte admin initial (ignoré s'il existe déjà), rôles et
   # permissions, puis connexion « Carnet de pêche DWH » (rôle dwh_reader,
-  # schéma dwh uniquement ; URI réalignée sur le .env à chaque `up`).
+  # schéma dwh uniquement ; URI réalignée sur le .env à chaque `up`), avec un
+  # UUID fixe, identique en recette et en production (import des exports).
   # superset ne démarre qu'une fois cette étape réussie.
   superset-init:
     <<: *superset
@@ -174,6 +175,7 @@ services:
         && superset set-database-uri
         --database_name "Carnet de pêche DWH"
         --uri "$$(python -c 'from superset_config import build_dwh_database_uri; print(build_dwh_database_uri())')"
+        && python /app/scripts/pin_dwh_database_uuid.py
 
   superset:
     <<: *superset

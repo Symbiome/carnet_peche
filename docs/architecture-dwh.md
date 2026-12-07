@@ -170,7 +170,10 @@ Fichiers :
   (rejoué à chaque déploiement, après Flyway) ;
 - `superset-init` (`docker-compose.yml`) enregistre la connexion
   « Carnet de pêche DWH » avec l'URI de `dwh_reader`
-  (`docker/superset/superset_config.py`, `build_dwh_database_uri`).
+  (`docker/superset/superset_config.py`, `build_dwh_database_uri`), puis lui
+  donne un UUID fixe, le même en recette et en production
+  (`docker/superset/pin_dwh_database_uuid.py`), pour que les tableaux de bord
+  exportés de l'une s'importent dans l'autre (`DEPLOYMENT.md` §7).
 
 Les droits par fédération dans Superset (rôle Gamma, filtres de lignes sur
 `county`) restent à configurer dans l'interface de Superset.

@@ -353,6 +353,56 @@ docker compose exec -T -u postgres docker_postgres psql -c "SELECT pg_stat_reset
   à brancher sur leur supervision.
 - Fenêtre de redémarrage de `docker_postgres` en production.
 
+## 7. Superset : passer un tableau de bord de la recette à la production
+
+Un tableau de bord se conçoit sur la recette
+(`https://dashboard-peche-recette.carnet-peche.fr`), puis s'exporte et
+s'importe en production (`https://dashboard-peche.carnet-peche.fr`). La même
+procédure marche dans l'autre sens. Se connecter avec un compte Admin des deux
+côtés : l'import peut créer ou modifier la connexion à la base.
+
+L'export est un ZIP de fichiers YAML : tableau de bord, graphiques, jeux de
+données (datasets) et connexion « Carnet de pêche DWH ». Il ne contient
+**aucune donnée** et le mot de passe de la connexion y est masqué
+(`XXXXXXXXXX`). Chaque objet est identifié par son UUID, conservé d'un
+environnement à l'autre.
+
+### Exporter (recette)
+
+1. Menu **Dashboards**.
+2. Sur la ligne du tableau de bord, colonne **Actions** : icône **Export**
+   (pour en exporter plusieurs : **Bulk select**, cocher, puis **Export**).
+3. Le navigateur télécharge `dashboard_export_<date>.zip`.
+
+### Importer (production)
+
+1. Menu **Dashboards**, icône **Import dashboards** (flèche, en haut à droite à
+   côté de **+ Dashboard**), choisir le ZIP.
+2. La connexion « Carnet de pêche DWH » porte le même UUID dans les deux
+   environnements : `superset-init` le fixe à chaque déploiement
+   (`docker/superset/pin_dwh_database_uuid.py`). L'import la reconnaît donc et
+   garde son mot de passe. Si Superset demande quand même le mot de passe de
+   `databases/Carnet_de_peche_DWH.yaml`, l'un des deux serveurs n'a pas été
+   redéployé depuis l'ajout de ce script : redéployer (§4) plutôt que saisir le
+   mot de passe, qui donnerait à la connexion l'UUID de l'export.
+3. Si le tableau de bord existe déjà en production (même UUID), Superset
+   demande confirmation (taper `OVERWRITE`). L'écrasement remplace le tableau
+   de bord, ses graphiques et ses datasets par la version de la recette :
+   **toute modification faite directement en production est perdue**. Toujours
+   modifier sur la recette, puis réimporter.
+4. Ouvrir le tableau de bord en production et vérifier que les graphiques
+   s'affichent (les tables du schéma `dwh` sont les mêmes dans les deux
+   environnements, seules les données diffèrent).
+
+### Ce que l'export ne transporte pas
+
+À configurer à la main dans chaque environnement :
+
+- les utilisateurs, rôles et filtres de lignes par fédération (RLS sur
+  `county`, voir `docs/architecture-dwh.md`) ;
+- les propriétaires : le compte qui importe est ajouté aux propriétaires du
+  tableau de bord.
+
 ## Variables d'environnement
 
 Toute la configuration vit dans `ansible/inventories/<env>/group_vars/all/vars.yml`
