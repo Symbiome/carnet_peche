@@ -404,11 +404,13 @@ body {
 /* Infobulle de survol des entités hydro (nom + type), partagée par toutes les
    cartes MapLibre. Rendue par MapLibre hors du DOM scopé des composants → doit
    être globale. `pointer-events: none` pour ne jamais capter le clic sous le
-   curseur. Comportement branché par attachHydroHover (components/common/maplibreStyle). */
+   curseur, y compris sur le contenu, que MapLibre remet à `auto` (#379).
+   Comportement branché par attachHydroHover (components/common/maplibreStyle). */
 .hydro-hover-popup {
   pointer-events: none;
 
   .maplibregl-popup-content {
+    pointer-events: none;
     padding: 6px 10px;
     border-radius: 6px;
     box-shadow: 0 1px 4px #0003;
