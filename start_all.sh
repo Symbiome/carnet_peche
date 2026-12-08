@@ -69,7 +69,8 @@ build_dwh_after_backend() {
 start_superset() {
   # Image du déploiement (docker/superset) ; au démarrage du conteneur :
   # migrations des métadonnées, admin/admin, rôles, connexion « Carnet de
-  # pêche DWH » (dwh_reader), puis serveur web sur :8088.
+  # pêche DWH » (dwh_reader) avec le même UUID qu'en recette et production
+  # (import des tableaux de bord, DEPLOYMENT.md §7), puis serveur web sur :8088.
   if [ -n "$(docker ps -q -f name="^${SUPERSET_CONTAINER}$")" ]; then
     echo "    already running."
     return 0
@@ -92,6 +93,7 @@ start_superset() {
       && superset init \
       && superset set-database-uri --database_name "Carnet de pêche DWH" \
          --uri "$(python -c "from superset_config import build_dwh_database_uri; print(build_dwh_database_uri())")" \
+      && python /app/scripts/pin_dwh_database_uuid.py \
       && exec /app/docker/entrypoints/run-server.sh' >/dev/null
 }
 

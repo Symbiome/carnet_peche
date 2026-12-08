@@ -367,17 +367,27 @@ données (datasets) et connexion « Carnet de pêche DWH ». Il ne contient
 (`XXXXXXXXXX`). Chaque objet est identifié par son UUID, conservé d'un
 environnement à l'autre.
 
+Un import de tableau de bord crée les graphiques et datasets absents mais **ne
+modifie jamais ceux qui existent déjà**, même avec écrasement : il ne remplace
+que le tableau de bord lui-même (disposition, filtres). D'où deux cas.
+
 ### Exporter (recette)
 
-1. Menu **Dashboards**.
-2. Sur la ligne du tableau de bord, colonne **Actions** : icône **Export**
-   (pour en exporter plusieurs : **Bulk select**, cocher, puis **Export**).
-3. Le navigateur télécharge `dashboard_export_<date>.zip`.
+- **Premier transfert** (le tableau de bord n'existe pas en production) : menu
+  **Dashboards**, colonne **Actions** de la ligne, icône **Export**. Un seul ZIP
+  suffit.
+- **Mise à jour** d'un tableau de bord déjà importé : exporter aussi ses
+  datasets (menu **Datasets**) et ses graphiques (menu **Charts**) : **Bulk
+  select**, cocher les éléments du tableau de bord, puis **Export**. On obtient
+  trois ZIP.
 
 ### Importer (production)
 
-1. Menu **Dashboards**, icône **Import dashboards** (flèche, en haut à droite à
-   côté de **+ Dashboard**), choisir le ZIP.
+1. Importer chaque ZIP dans le menu dont il vient, **dans cet ordre** :
+   datasets (**Datasets** > **Import datasets**), graphiques (**Charts** >
+   **Import charts**), puis tableau de bord (**Dashboards** > **Import
+   dashboards**). Superset vérifie le type de chaque ZIP : celui des graphiques
+   est refusé par le menu Dashboards, et inversement.
 2. La connexion « Carnet de pêche DWH » porte le même UUID dans les deux
    environnements : `superset-init` le fixe à chaque déploiement
    (`docker/superset/pin_dwh_database_uuid.py`). L'import la reconnaît donc et
@@ -385,10 +395,9 @@ environnement à l'autre.
    `databases/Carnet_de_peche_DWH.yaml`, l'un des deux serveurs n'a pas été
    redéployé depuis l'ajout de ce script : redéployer (§4) plutôt que saisir le
    mot de passe, qui donnerait à la connexion l'UUID de l'export.
-3. Si le tableau de bord existe déjà en production (même UUID), Superset
-   demande confirmation (taper `OVERWRITE`). L'écrasement remplace le tableau
-   de bord, ses graphiques et ses datasets par la version de la recette :
-   **toute modification faite directement en production est perdue**. Toujours
+3. Pour un objet qui existe déjà (même UUID), Superset demande confirmation
+   (taper `OVERWRITE`) : il est remplacé par la version de la recette. **Toute
+   modification faite directement en production est perdue** : toujours
    modifier sur la recette, puis réimporter.
 4. Ouvrir le tableau de bord en production et vérifier que les graphiques
    s'affichent (les tables du schéma `dwh` sont les mêmes dans les deux
@@ -402,6 +411,28 @@ environnement à l'autre.
   `county`, voir `docs/architecture-dwh.md`) ;
 - les propriétaires : le compte qui importe est ajouté aux propriétaires du
   tableau de bord.
+
+### Tableau de bord CPUE
+
+Le tableau de bord « CPUE — captures par unité d'effort » (filtres Année,
+Espèce, Département ; camembert de l'effort par espèce ciblée dont un clic
+filtre tout le tableau de bord sur l'espèce ; carte de la CPUE par
+département) est généré depuis le dépôt
+(`docker/superset/dashboards/cpue/`) :
+
+```bash
+python3 docker/superset/dashboards/cpue/build_bundle.py /tmp/cpue   # PyYAML requis
+```
+
+Le script écrit `cpue_datasets.zip`, `cpue_charts.zip` et `cpue_dashboard.zip`.
+Pour une première installation sur la recette, importer `cpue_dashboard.zip`
+seul ; pour appliquer une version modifiée du script à un tableau de bord déjà
+importé, importer les trois dans l'ordre du point 1 ci-dessus. Ensuite, le
+passage en production suit la procédure de cette section.
+
+Le calcul de la CPUE est décrit en tête de `cpue_sortie_espece.sql` : une
+ligne par sortie et par espèce, pour qu'un filtre sur une espèce garde les
+heures de toutes les sorties, y compris celles où elle n'a pas été prise.
 
 ## Variables d'environnement
 
