@@ -13,6 +13,8 @@ clean-targets: ["target", "logs"]
 vars:
   dataset_name: "Carnet de pêche - captures des pêcheurs à la ligne (UFBRMC)"
   angler_entry_embargo: "7 days"
+  map_river_half_width_m: 150
+  map_department_margin_m: 1000
 
 models:
   carnet_peche_dwh:
@@ -21,6 +23,11 @@ models:
       # les CTE compilées, aucun objet intermédiaire n'est créé en base.
       +materialized: ephemeral
     dwc:
+      +schema: dwh
+      +materialized: table
+      +grants:
+        select: ["dwh_reader"]
+    maps:
       +schema: dwh
       +materialized: table
       +grants:
