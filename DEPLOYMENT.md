@@ -434,6 +434,33 @@ Le calcul de la CPUE est décrit en tête de `cpue_sortie_espece.sql` : une
 ligne par sortie et par espèce, pour qu'un filtre sur une espèce garde les
 heures de toutes les sorties, y compris celles où elle n'a pas été prise.
 
+### Tableau de bord CPUE par département
+
+Le tableau de bord « CPUE par département » montre un seul département à la
+fois (filtre Département obligatoire, puis Année et Espèce) : CPUE par mois,
+par année, par espèce, et pour les 20 milieux les plus pêchés du département
+(graphique et tableau). Ces 20 milieux sont ceux qui cumulent le plus d'heures
+de pêche dans le département, toutes années et espèces confondues : la liste
+ne bouge pas avec les filtres. Le nombre de milieux se règle avec
+`TOP_WATER_BODIES` dans le script.
+
+Une carte (deck.gl Polygon, fond OpenStreetMap) montre ces 20 milieux colorés
+selon leur CPUE, par classes fixes (`CPUE_MAP_CLASSES` dans le script), et se
+centre sur le département choisi. Elle lit son propre jeu de données
+(`cpue_departement_carte_milieu`), qui joint la table `dwh.water_body_shape`
+construite par dbt : **lancer `dbt build` avant d'importer** le tableau de bord
+dans un environnement où cette table n'existe pas encore.
+
+```bash
+python3 docker/superset/dashboards/cpue_departement/build_bundle.py /tmp/cpue_departement
+```
+
+Le script écrit `cpue_departement_datasets.zip`, `cpue_departement_charts.zip`
+et `cpue_departement_dashboard.zip`, à importer comme ceux du tableau de bord
+CPUE. Le jeu de données est décrit en tête de
+`cpue_departement_sortie_espece.sql`. Les deux scripts partagent
+`docker/superset/dashboards/superset_bundle.py`.
+
 ## Variables d'environnement
 
 Toute la configuration vit dans `ansible/inventories/<env>/group_vars/all/vars.yml`

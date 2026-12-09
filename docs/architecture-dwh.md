@@ -193,10 +193,62 @@ section Superset.
 
 ### Reconstruire à la main
 
+Pas de Dagster pour l'instant : dbt tourne dans le conteneur ponctuel
+`dwh-dbt` (profil `etl`, point d'entrée `dbt`). Toute sous-commande dbt se
+passe après `dwh-dbt`, depuis la racine du dépôt sur le serveur.
+
 ```bash
 docker compose run --rm dwh-dbt build                       # tout, avec les tests
 docker compose run --rm dwh-dbt build --select occurrence+  # une table et ses dépendantes
+docker compose run --rm dwh-dbt run                         # construction sans les tests
+docker compose run --rm dwh-dbt test                        # tests seuls
 ```
+
+Inspecter :
+
+```bash
+docker compose run --rm dwh-dbt debug                       # connexion à la base et configuration
+docker compose run --rm dwh-dbt ls                          # modèles, sources et tests
+docker compose run --rm dwh-dbt compile --select stg_trip   # SQL compilé d'un modèle
+```
+
+Surcharger une variable (ex. inclure les saisies pêcheur encore sous embargo) :
+
+```bash
+docker compose run --rm dwh-dbt build --vars '{angler_entry_embargo: "0 days"}'
+```
+
+Les modèles sont copiés dans l'image : après une modification de
+`carnet-peche-dwh/`, reconstruire l'image avant de lancer dbt (le playbook de
+déploiement le fait) :
+
+```bash
+docker compose build dwh-dbt
+```
+
+Construction nocturne : `crontab -l` (4 h 30), journal `~/fishola-dwh.log`.
+Les saisies pêcheur (`saisie_pecheur`) des 7 derniers jours n'apparaissent pas
+dans le data warehouse (variable `angler_entry_embargo`).
+
+### Prérequis : table `departement`
+
+`event.county` est le nom du département, lu dans `public.departement` par son
+code (`coalesce(trip.department, water_entity.department)`). Le playbook ne
+charge pas cette table : vide, `county` est NULL partout (et les filtres RLS
+par fédération de Superset ne renvoient rien). Au premier déploiement d'un
+serveur :
+
+```bash
+./scripts/import_departements_parquet.sh ./data   # data/departement.parquet (BD TOPO IGN)
+docker compose exec -T -u postgres docker_postgres psql -d fishola -c "SELECT refresh_staff_perimeter();"
+docker compose run --rm dwh-dbt build
+```
+
+`trip.department` et `catch.department` ne sont estampillés qu'à
+l'enregistrement : pour recalculer ceux déjà en base à partir de la position
+GPS, rejouer les deux `UPDATE` de
+`carnet-peche-backend/src/main/resources/db/migration/V2.0.0__Departmental_partitioning.sql`
+(§2, rattrapage).
 
 ### En local
 
@@ -226,6 +278,9 @@ carnet-peche-dwh/
   profiles.yml           connexion dwh_etl (variables d'environnement)
   models/staging/        sources public, filtres RGPD, pseudonymisation (éphémères)
   models/dwc/            7 tables DwC-DP + contrats (_dwc__models.yml)
+  models/maps/           water_body_shape : contours BD TOPO des milieux pêchés,
+                         pour les cartes Superset (hors DwC-DP, sans donnée
+                         personnelle)
   macros/                pseudonymise, dates ISO UTC, colonnes du contrat
   sql/grants.sql         schéma dwh et droits des rôles
 ```
