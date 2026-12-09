@@ -1,0 +1,23 @@
+# Map layers of the Superset dashboards: public reference geometries of the
+# fished water bodies, outside the Darwin Core Data Package tables.
+
+version: 2
+
+models:
+  - name: water_body_shape
+    description: >
+      Outline of each fished water body, clipped to each department where it
+      was fished, one row per polygon part (deck.gl Polygon layer of the
+      "CPUE par département" dashboard). Rivers are widened into a ribbon.
+    columns:
+      - name: department
+        description: "Department name, as dwh.event.county."
+        data_tests: [not_null]
+      - name: location_id
+        description: "Water body identifier, as dwh.event.location_id."
+        data_tests: [not_null]
+      - name: part
+        description: "Polygon part number within the water body and department."
+      - name: polygon
+        description: "GeoJSON Polygon (EPSG:4326, 5 decimals, simplified to about 10 m)."
+        data_tests: [not_null]
