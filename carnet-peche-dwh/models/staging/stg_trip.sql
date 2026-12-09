@@ -37,11 +37,13 @@ select
         when 'trip_snapped_gps' then t.snapped_longitude
         when 'water_body_reference_point' then w.longitude
     end as longitude,
+    t.water_entity_id,
     coalesce(w.bdtopo_cleabs, w.water_entity_code) as water_body_reference_id,
     w.name as water_body_name,
     w.kind::text as water_body_kind,
     w.nature as water_body_nature,
     w.altitude_moyenne as water_body_altitude,
+    d.code as department_code,
     d.name as department_name
 from trip_with_position as t
 left join {{ source('carnet_peche', 'water_entity') }} as w on w.id = t.water_entity_id
