@@ -19,6 +19,7 @@
  * #L%
  */
 import {TripType} from '@/pojos/BackendPojos';
+import { TripPauseFields } from '@/services/TripDates';
 
 export default interface TripSummary {
 
@@ -31,6 +32,8 @@ export default interface TripSummary {
     startedAt: string;
     endDate?: string; // AAAA-MM-JJ (#237)
     finishedAt?: string;
+    pauses?: TripPauseFields[]; // Pauses en direct (#381)
+    pauseMinutes?: number; // Durée de pause saisie après coup (#381)
     modifiableUntil?: Date;
     speciesIds: string[];
     otherSpecies: string;

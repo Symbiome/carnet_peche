@@ -47,6 +47,8 @@ export interface TripBean {
     startedAt: string;
     endDate?: Date;
     finishedAt: string;
+    pauses?: TripPauseBean[];
+    pauseMinutes?: number;
     weatherId?: string;
     catchs: CatchBean[];
     techniqueIds: string[];
@@ -72,6 +74,7 @@ export interface TripLight {
     date: Date;
     endDate: Date;
     durationInSeconds: number;
+    fishingDurationInSeconds: number;
     catchsCount: number;
     modifiable: boolean;
 }
@@ -345,6 +348,7 @@ export interface WaterEntitySearchResult {
     commune?: string;
     codePostal?: string;
     department?: string;
+    departments: string[];
 }
 
 export interface WaterEntityAttribution {
@@ -391,6 +395,11 @@ export interface BadgeSouvenirBean {
     unlockId: string;
     catches: SouvenirCatchBean[];
     trips: SouvenirTripBean[];
+}
+
+export interface TripPauseBean {
+    begin: string;
+    end: string;
 }
 
 export interface Serializable {

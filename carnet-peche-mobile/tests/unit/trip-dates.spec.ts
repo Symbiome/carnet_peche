@@ -115,7 +115,7 @@ describe("TripDates", () => {
   it("valide les dates saisies", () => {
     const today = moment("2026-09-20");
     expect(TripDates.validatePeriod(carpSession, [], today)).toEqual(
-      { dateError: "", startedAtError: "", endDateError: "", finishedAtError: "" });
+      { dateError: "", startedAtError: "", endDateError: "", finishedAtError: "", pauseMinutesError: "" });
     expect(TripDates.validatePeriod({ ...carpSession, endDate: "2026-09-12" }, [], today).finishedAtError)
       .toBe("La fin doit être après le début");
     expect(TripDates.validatePeriod({ ...carpSession, endDate: "2026-09-21" }, [], today).endDateError)

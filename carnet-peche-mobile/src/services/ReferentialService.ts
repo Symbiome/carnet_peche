@@ -41,6 +41,20 @@ export class WeathersTripTypesSpeciesAndTechniques {
     }
 }
 
+// Position du pêcheur (géolocalisation, pin posé sur la carte, début de sortie).
+export interface AnglerPosition {
+  lat: number;
+  lng: number;
+}
+
+// Lieu d'une entité hydro affiché sous son nom (#15/#371).
+export interface WaterEntityPlace {
+  kind?: string;
+  commune?: string;
+  codePostal?: string;
+  departments?: string[];
+}
+
 export default class ReferentialService extends AbstractCarnetService {
   constructor() {
     super();
@@ -84,11 +98,14 @@ export default class ReferentialService extends AbstractCarnetService {
   // sont normalisés en Lake (= WaterEntity) pour rester compatibles avec les
   // consommateurs existants ; seuls id/name/kind/latitude/longitude sont
   // renseignés (le centroïde sert au centrage carte).
-  static searchWaterEntities(q: string): Promise<Lake[]> {
+  // La position du pêcheur, si connue, situe un cours d'eau dans la commune où
+  // il pêche plutôt qu'à son centroïde (#371).
+  static searchWaterEntities(q: string, anglerPosition?: AnglerPosition | null): Promise<Lake[]> {
     if (NetworkStatusService.isOffline()) {
       return ReferentialService.searchWaterEntitiesOffline(q);
     }
-    return this.backendGet(`/v1/waterEntities/search?q=${encodeURIComponent(q)}`)
+    return this.backendGet(`/v1/waterEntities/search?q=${encodeURIComponent(q)}`
+      + ReferentialService.positionQuery(anglerPosition, "&"))
       .then((results: any[]) => (results || []).map((r) => ({
         id: r.waterEntityId,
         name: r.name,
@@ -100,6 +117,8 @@ export default class ReferentialService extends AbstractCarnetService {
         codePostal: r.codePostal,
         // Département (#230) — suffixe des homonymes dans l'autocomplete.
         department: r.department,
+        // Départements traversés (#371) — affichés pour un cours d'eau sans commune.
+        departments: r.departments,
         exportAs: r.name,
         waterEntityCode: "",
         nature: "",
@@ -161,11 +180,25 @@ export default class ReferentialService extends AbstractCarnetService {
   // objets du référentiel complet ne portent pas la commune. Silencieux en cas
   // de 404 / hors-ligne (on n'affiche simplement pas la commune).
   static getWaterEntityCommune(
-    id: string
-  ): Promise<{ commune?: string; codePostal?: string } | null> {
-    return this.backendGet(`/v1/waterEntities/${encodeURIComponent(id)}`)
-      .then((r: any) => (r ? { commune: r.commune, codePostal: r.codePostal } : null))
+    id: string,
+    anglerPosition?: AnglerPosition | null
+  ): Promise<WaterEntityPlace | null> {
+    return this.backendGet(`/v1/waterEntities/${encodeURIComponent(id)}`
+      + ReferentialService.positionQuery(anglerPosition, "?"))
+      .then((r: any) => (r ? {
+        kind: r.kind,
+        commune: r.commune,
+        codePostal: r.codePostal,
+        departments: r.departments,
+      } : null))
       .catch(() => null);
+  }
+
+  private static positionQuery(anglerPosition: AnglerPosition | null | undefined, separator: string): string {
+    if (!anglerPosition) {
+      return "";
+    }
+    return `${separator}lat=${anglerPosition.lat}&lng=${anglerPosition.lng}`;
   }
 
   // Résout un plan d'eau par id sans charger le référentiel complet (#175) --

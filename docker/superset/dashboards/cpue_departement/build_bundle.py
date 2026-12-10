@@ -55,7 +55,7 @@ COLUMNS = [
         "Rang du milieu (heures de pêche dans le département)",
     ),
     ("species", "TEXT", False, "Espèce"),
-    ("fishing_hours", "NUMERIC", False, "Durée de la sortie (h)"),
+    ("fishing_hours", "NUMERIC", False, "Heures de pêche effectives (h)"),
     ("individuals", "BIGINT", False, "Poissons capturés"),
 ]
 
@@ -92,7 +92,7 @@ INTRO_MARKDOWN = f"""\
 
 Choisir le **département** dans la barre de filtres (un seul à la fois). \
 **CPUE = poissons capturés / heures de pêche**, sur les sorties dont la durée \
-est connue et comprise entre 0 et 24 h ; les sorties sans capture comptent.
+de pêche effective (pauses déduites) est connue et comprise entre 0 et 24 h ; les sorties sans capture comptent.
 
 Les **{TOP_WATER_BODIES} milieux les plus pêchés** du département sont ceux qui \
 cumulent le plus d'heures de pêche, toutes années et toutes espèces \

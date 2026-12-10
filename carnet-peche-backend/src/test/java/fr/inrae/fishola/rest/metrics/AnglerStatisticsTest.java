@@ -111,7 +111,9 @@ class AnglerStatisticsTest extends AbstractCarnetTest {
         createCatch(march, frequentSpecies, 12);
         createCatch(march, rareSpecies, 3);
         createTrip(anglerId, busyLakeId, LocalDateTime.of(YEAR, 3, 20, 8, 0), 1, techniqueA);
-        createTrip(anglerId, busyLakeId, LocalDateTime.of(YEAR, 5, 2, 8, 0), 3);
+        UUID mayTrip = createTrip(anglerId, busyLakeId, LocalDateTime.of(YEAR, 5, 2, 8, 0), 3);
+        // Une heure de pause (#381) : 2 h de pêche effective sur 3 h de sortie.
+        ctx.execute("UPDATE trip SET pause_minutes = 60 WHERE id = ?", mayTrip);
         createTrip(anglerId, quietLakeId, LocalDateTime.of(YEAR, 6, 2, 8, 0), 1);
 
         for (int i = 0; i < 4; i++) {
@@ -193,7 +195,7 @@ class AnglerStatisticsTest extends AbstractCarnetTest {
         Assertions.assertEquals(Map.of(Month.MARCH, 2, Month.MAY, 1),
                 Map.of(Month.MARCH, effort.get(Month.MARCH).tripsCount(), Month.MAY, effort.get(Month.MAY).tripsCount()));
         Assertions.assertEquals(3.0, effort.get(Month.MARCH).hours(), 0.001);
-        Assertions.assertEquals(3.0, effort.get(Month.MAY).hours(), 0.001);
+        Assertions.assertEquals(2.0, effort.get(Month.MAY).hours(), 0.001);
         Assertions.assertEquals(2, effort.size());
     }
 
@@ -243,9 +245,9 @@ class AnglerStatisticsTest extends AbstractCarnetTest {
                 .then().statusCode(200)
                 .extract().jsonPath();
 
-        Assertions.assertEquals(6.0, json.getDouble("totalHours"), 0.001);
+        Assertions.assertEquals(5.0, json.getDouble("totalHours"), 0.001);
         Assertions.assertEquals(10, json.getInt("cpueMinCatches"));
-        Assertions.assertEquals(2.0, json.getDouble("cpuePerSpecies.find { it.speciesId == '" + frequentSpecies
+        Assertions.assertEquals(2.4, json.getDouble("cpuePerSpecies.find { it.speciesId == '" + frequentSpecies
                 + "' }.catchesPerHour"), 0.001);
         Assertions.assertNull(json.get("cpuePerSpecies.find { it.speciesId == '" + rareSpecies + "' }.catchesPerHour"));
         Assertions.assertEquals(5, json.getInt("sectorContribution.anglersCount"));

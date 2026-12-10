@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!--
+  #%L
+  Carnet de pêche :: Backend
+  %%
+  Copyright (C) 2019 - 2021 INRAE - UMR CARRTEL
+  %%
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+  
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+  
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+  #L%
+  -->
+
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Création de votre compte</title>
+</head>
+<body>
+    <p>{{greeting}}</p>
+    <p>Un administrateur vient de créer votre compte {{email}} sur {{accountLabel}}.</p>
+    <p>
+        Pour l'activer, choisissez votre mot de passe en cliquant sur le lien ci-dessous
+        (valable {{validityDays}} jours) :
+        <br/>
+        <a href="{{defineLink}}">Définir mon mot de passe</a>
+    </p>
+    <p>À bientôt sur l'application Carnet de pêche</p>
+</body>
+</html>

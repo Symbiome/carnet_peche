@@ -136,3 +136,21 @@ function homonymLabel(entity: WaterEntityLabelSource, homonyms: WaterEntityLabel
   const suffix = sameDepartment && entity.commune ? `${entity.department} – ${entity.commune}` : entity.department;
   return `${entity.name} (${suffix})`;
 }
+
+/**
+ * Message lisible d'un refus du backend (#376) : erreurs de validation par champ
+ * (400), refus de droits (403), sinon le message par défaut.
+ */
+export function describeBackendError(error: any, fallback: string): string {
+  const content = error && error.content;
+  if (content && typeof content === "object") {
+    const messages = Object.values(content).filter((value) => typeof value === "string");
+    if (messages.length) {
+      return messages.join(" · ");
+    }
+  }
+  if (error && error.status === 403) {
+    return "Action refusée : elle sort de vos droits ou de votre périmètre.";
+  }
+  return fallback;
+}

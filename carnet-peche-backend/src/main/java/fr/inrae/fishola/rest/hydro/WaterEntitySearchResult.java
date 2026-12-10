@@ -24,6 +24,7 @@ package fr.inrae.fishola.rest.hydro;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import fr.inrae.fishola.ImmutableObject;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,9 +48,11 @@ public interface WaterEntitySearchResult {
     GeoPoint centroid();
 
     /**
-     * Name of the commune containing the entity centroid (#6), to disambiguate
-     * homonyms in the autocomplete. Empty if no commune matches (referential
-     * partiel).
+     * Commune de l'entité (#6), pour départager les homonymes dans l'autocomplete :
+     * celle du centroïde d'un plan d'eau ; pour un cours d'eau (#371), celle de son
+     * point le plus proche du pêcheur, ou sans position celle qui le contient en
+     * entier. Empty si aucune commune ne correspond (référentiel partiel, cours
+     * d'eau traversant plusieurs communes sans position du pêcheur).
      */
     Optional<String> commune();
 
@@ -61,4 +64,10 @@ public interface WaterEntitySearchResult {
      * du nom des homonymes (#230). Empty si inconnu.
      */
     Optional<String> department();
+
+    /**
+     * Départements traversés par l'entité ({@code water_entity_department}),
+     * affichés pour un cours d'eau sans commune (#371). Vide si inconnus.
+     */
+    List<String> departments();
 }

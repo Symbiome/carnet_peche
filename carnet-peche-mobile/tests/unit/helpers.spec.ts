@@ -372,3 +372,22 @@ describe("Helpers — libellés des milieux homonymes", () => {
     expect(labels.get("a")).toBe("Lac Vert");
   });
 });
+
+describe("Helpers.formatWaterEntityPlace (#371)", () => {
+  it("affiche le code postal et la commune", () => {
+    expect(Helpers.formatWaterEntityPlace({ kind: "FLOWING", codePostal: "01160", commune: "Varambon" }))
+      .toBe("01160 Varambon");
+  });
+
+  it("affiche les départements d'un cours d'eau sans commune", () => {
+    expect(Helpers.formatWaterEntityPlace({ kind: "FLOWING", departments: ["01", "39"] }))
+      .toBe("Départements 01, 39");
+    expect(Helpers.formatWaterEntityPlace({ kind: "FLOWING", departments: ["01"] }))
+      .toBe("Département 01");
+  });
+
+  it("n'affiche rien pour un plan d'eau sans commune", () => {
+    expect(Helpers.formatWaterEntityPlace({ kind: "STILL", departments: ["74"] })).toBe("");
+    expect(Helpers.formatWaterEntityPlace(null)).toBe("");
+  });
+});

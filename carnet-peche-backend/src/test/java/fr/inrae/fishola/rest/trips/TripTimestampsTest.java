@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 
 /** Captures aux bornes d'une sortie dont le début et la fin ont des secondes (#310). */
@@ -77,5 +78,41 @@ class TripTimestampsTest {
     void instantWithSecondsInTheEndMinuteIsWithinTheTrip() {
         Assertions.assertTrue(TripTimestamps.isWithin(LIVE_END.withSecond(59), LIVE_BEGIN, LIVE_END));
         Assertions.assertFalse(TripTimestamps.isWithin(LIVE_END.plusMinutes(1).withSecond(0), LIVE_BEGIN, LIVE_END));
+    }
+
+    private static TripTimestamps.Pause lunchPause() {
+        return new TripTimestamps.Pause(LocalDateTime.of(DAY, LocalTime.of(12, 0, 30)),
+                LocalDateTime.of(DAY, LocalTime.of(12, 45, 10)));
+    }
+
+    @Test
+    void catchInsideAPauseIsFoundButNotAtThePauseOrResumeMinute() {
+        List<TripTimestamps.Pause> pauses = List.of(lunchPause());
+
+        Assertions.assertTrue(TripTimestamps.pauseContaining(LocalDateTime.of(DAY, LocalTime.of(12, 1)), pauses).isPresent());
+        Assertions.assertTrue(TripTimestamps.pauseContaining(LocalDateTime.of(DAY, LocalTime.of(12, 44)), pauses).isPresent());
+        Assertions.assertTrue(TripTimestamps.pauseContaining(LocalDateTime.of(DAY, LocalTime.of(12, 0)), pauses).isEmpty());
+        Assertions.assertTrue(TripTimestamps.pauseContaining(LocalDateTime.of(DAY, LocalTime.of(12, 45)), pauses).isEmpty());
+    }
+
+    @Test
+    void pauseMinutesAreRoundedToTheMinute() {
+        Assertions.assertEquals(45, TripTimestamps.pauseMinutes(List.of(lunchPause())));
+        Assertions.assertEquals(0, TripTimestamps.pauseMinutes(List.of()));
+    }
+
+    @Test
+    void pauseDurationMustLeaveFishingTime() {
+        Assertions.assertDoesNotThrow(() -> TripTimestamps.checkPauseMinutes(479, LIVE_BEGIN, LIVE_BEGIN.plusHours(8)));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> TripTimestamps.checkPauseMinutes(480, LIVE_BEGIN, LIVE_BEGIN.plusHours(8)));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> TripTimestamps.checkPauseMinutes(-1, LIVE_BEGIN, LIVE_BEGIN.plusHours(8)));
+    }
+
+    @Test
+    void catchDuringPauseMessageGivesThePauseBounds() {
+        Assertions.assertEquals(TripTimestamps.CATCH_DURING_PAUSE + " (pause du 12/09 12:00 au 12/09 12:45)",
+                TripTimestamps.catchDuringPauseMessage(lunchPause()));
     }
 }

@@ -25,7 +25,7 @@ import { buildHomeSummary } from "@/services/HomeSummaryStats";
 const TODAY = new Date(2026, 9, 21);
 
 function trip(id: string, date: Date, catchsCount: number): TripLight {
-  return { id, name: id, waterEntityId: "w", date, endDate: date, durationInSeconds: 3600, catchsCount, modifiable: true };
+  return { id, name: id, waterEntityId: "w", date, endDate: date, durationInSeconds: 3600, fishingDurationInSeconds: 3600, catchsCount, modifiable: true };
 }
 
 function marker(tripId: string, specieName?: string, id = tripId + specieName): CatchMarker {

@@ -21,10 +21,16 @@ package fr.inrae.fishola.rest.trips;
  * #L%
  */
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -37,6 +43,31 @@ public final class TripTimestamps {
     public static final String DATE_IN_FUTURE = "La date de début ou de fin de la sortie ne peut pas être dans le futur";
     public static final String CATCH_OUT_OF_TRIP =
             "La date et l'heure de la capture doivent être comprises entre le début et la fin de la sortie";
+    public static final String INVALID_PAUSE = "La date et l'heure d'une pause sont invalides";
+    public static final String PAUSE_END_NOT_AFTER_BEGIN = "La reprise d'une pause doit être postérieure à son début";
+    public static final String PAUSE_OUT_OF_TRIP =
+            "Les pauses doivent être comprises entre le début et la fin de la sortie";
+    public static final String PAUSES_OVERLAP = "Les pauses d'une sortie ne peuvent pas se chevaucher";
+    public static final String NEGATIVE_PAUSE_DURATION = "La durée des pauses ne peut pas être négative";
+    public static final String PAUSE_NOT_SHORTER_THAN_TRIP =
+            "La durée des pauses doit être inférieure à la durée de la sortie";
+    public static final String CATCH_DURING_PAUSE = "La capture ne peut pas être horodatée pendant une pause";
+
+    private static final DateTimeFormatter PAUSE_BOUND_FORMAT = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+
+    /**
+     * Pause horodatée d'une sortie en direct (#381).
+     *
+     * @param begin mise en pause
+     * @param end reprise de la pêche
+     */
+    public record Pause(LocalDateTime begin, LocalDateTime end) {
+
+        /** @return la durée de la pause */
+        public Duration duration() {
+            return Duration.between(begin, end);
+        }
+    }
 
     private TripTimestamps() {}
 
@@ -102,5 +133,102 @@ public final class TripTimestamps {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Pauses reçues d'un client, triées et contrôlées (#381) : chaque reprise suit sa mise
+     * en pause, les pauses tombent dans la sortie (à la minute près, cf. {@link #isWithin})
+     * et ne se chevauchent pas.
+     *
+     * @param pauses pauses reçues
+     * @param begin début de la sortie
+     * @param end fin de la sortie
+     * @return les pauses triées par début
+     * @throws IllegalArgumentException si une pause est invalide
+     */
+    public static List<Pause> validPauses(Collection<TripPauseBean> pauses, LocalDateTime begin, LocalDateTime end) {
+        List<Pause> sorted = pauses.stream()
+                .map(TripTimestamps::toPause)
+                .sorted(Comparator.comparing(Pause::begin))
+                .toList();
+        Pause previous = null;
+        for (Pause pause : sorted) {
+            if (!pause.end().isAfter(pause.begin())) {
+                throw new IllegalArgumentException(PAUSE_END_NOT_AFTER_BEGIN);
+            }
+            if (!isWithin(pause.begin(), begin, end) || !isWithin(pause.end(), begin, end)) {
+                throw new IllegalArgumentException(PAUSE_OUT_OF_TRIP);
+            }
+            if (previous != null && pause.begin().isBefore(previous.end())) {
+                throw new IllegalArgumentException(PAUSES_OVERLAP);
+            }
+            previous = pause;
+        }
+        return sorted;
+    }
+
+    private static Pause toPause(TripPauseBean bean) {
+        try {
+            return new Pause(LocalDateTime.parse(bean.begin), LocalDateTime.parse(bean.end));
+        } catch (DateTimeParseException | NullPointerException e) {
+            throw new IllegalArgumentException(INVALID_PAUSE, e);
+        }
+    }
+
+    /**
+     * Durée totale de pauses horodatées, arrondie à la minute.
+     *
+     * @param pauses pauses de la sortie
+     * @return la durée totale des pauses en minutes
+     */
+    public static int pauseMinutes(Collection<Pause> pauses) {
+        long seconds = pauses.stream().mapToLong(pause -> pause.duration().toSeconds()).sum();
+        return Math.toIntExact(Math.round(seconds / 60.0));
+    }
+
+    /**
+     * Contrôle une durée de pause saisie après coup (#381) : la sortie doit garder un temps
+     * de pêche effectif.
+     *
+     * @param pauseMinutes durée totale des pauses, en minutes
+     * @param begin début de la sortie
+     * @param end fin de la sortie
+     * @throws IllegalArgumentException si la durée est négative ou couvre toute la sortie
+     */
+    public static void checkPauseMinutes(int pauseMinutes, LocalDateTime begin, LocalDateTime end) {
+        if (pauseMinutes < 0) {
+            throw new IllegalArgumentException(NEGATIVE_PAUSE_DURATION);
+        }
+        if (pauseMinutes * 60L >= Duration.between(begin, end).toSeconds()) {
+            throw new IllegalArgumentException(PAUSE_NOT_SHORTER_THAN_TRIP);
+        }
+    }
+
+    /**
+     * Pause pendant laquelle tombe une capture (#381). L'heure de capture est saisie à la
+     * minute, la mise en pause et la reprise ont des secondes : une capture à la minute de
+     * mise en pause ou de reprise est acceptée, comme aux bornes de la sortie (#310).
+     *
+     * @param catchTimestamp horodatage de la capture, à la minute
+     * @param pauses pauses de la sortie
+     * @return la pause qui contient la capture, vide si la capture est hors pause
+     */
+    public static Optional<Pause> pauseContaining(LocalDateTime catchTimestamp, Collection<Pause> pauses) {
+        LocalDateTime catchMinute = catchTimestamp.truncatedTo(ChronoUnit.MINUTES);
+        return pauses.stream()
+                .filter(pause -> catchMinute.isAfter(pause.begin().truncatedTo(ChronoUnit.MINUTES))
+                        && catchMinute.isBefore(pause.end().truncatedTo(ChronoUnit.MINUTES)))
+                .findFirst();
+    }
+
+    /**
+     * Message d'une capture refusée parce qu'elle tombe pendant une pause.
+     *
+     * @param pause pause qui contient la capture
+     * @return le message, avec les bornes de la pause
+     */
+    public static String catchDuringPauseMessage(Pause pause) {
+        return CATCH_DURING_PAUSE + " (pause du " + pause.begin().format(PAUSE_BOUND_FORMAT)
+                + " au " + pause.end().format(PAUSE_BOUND_FORMAT) + ")";
     }
 }

@@ -27,18 +27,40 @@
     :columns="userColumns"
     :createElement="createAdmin"
     :editable="canCreateAdmins"
-    :canDelete="false"
+    :canDelete="canCreateAdmins"
+    :canDeletePredicate="isManageable"
+    :rowActions="rowActions"
   ></Referential>
 </template>
 
 <script setup lang="ts">
 import Referential from "@/components/Referential.vue";
 import BackendService from "@/services/BackendService";
+import { changeStaffRole } from "@/services/StaffRoleService";
+import { RowAction } from "@/components/RowAction";
+import { useDialog, useToast } from "buefy";
 import { ref, Ref } from "vue";
+
+const Dialog = useDialog();
+const Toast = useToast();
 
 const departmentCodeToNameMap = ref(new Map<string, string>());
 const loaded = ref(false);
 const canCreateAdmins = ref(false);
+const ownEmail = ref("");
+const isNationalAdmin = ref(false);
+// #376 : un administrateur départemental redevient technicien sans recréer son compte.
+const rowActions: RowAction[] = [{
+  label: "Changer le rôle : passer technicien",
+  icon: "account-arrow-down",
+  visible: (admin) => canCreateAdmins.value && !admin.isNationalAdmin && admin.email !== ownEmail.value,
+  run: (admin) => changeStaffRole(admin, "OPERATOR", Dialog, Toast),
+}];
+
+// #376 : ni son propre compte, ni un national pour qui ne l'est pas (contrôlé aussi côté backend).
+async function isManageable(admin: any): Promise<boolean> {
+  return admin.email !== ownEmail.value && (isNationalAdmin.value || !admin.isNationalAdmin);
+}
 const userColumns: Ref<any[]> = ref([]);
 
 loadDepartments();
@@ -46,6 +68,8 @@ loadDepartments();
 async function loadDepartments() {
   const admin = await BackendService.backendGet("/v1/admin/check");
   canCreateAdmins.value = admin.isNationalAdmin || admin.canCreateAdmins;
+  ownEmail.value = admin.email;
+  isNationalAdmin.value = admin.isNationalAdmin;
   // Périmètre exprimé en départements (#159) : on ne charge plus tout le référentiel hydro.
   const departments = await BackendService.backendGet("/v1/referential/departments");
   const departmentOptions: any[] = [];
@@ -69,21 +93,14 @@ async function loadDepartments() {
       field: "email",
       label: "E-mail",
       searchable: true,
-      readOnlyIfFunction: (admin) => { return admin.id; }
+      readOnlyIfFunction: (admin) => { return admin.id; },
+      helpMessage: "Le titulaire reçoit un e-mail pour définir son mot de passe.",
     },
     {
       field: "departmentNames",
       label: "Départements",
       searchable: true,
       hiddenInPopup: true
-    },
-    {
-      field: "password",
-      label: "Mot de passe",
-      visible: false,
-      showItemIfFunction: (admin) => {
-        return !admin.id;
-      },
     },
     {
       // Le backend (RegisterAdminBean / AdminProfileForAdmin) lit et renvoie « departmentCodes ».
@@ -122,6 +139,8 @@ async function loadDepartments() {
 
 function computeDepartmentNames(admins: any[]) {
   admins.forEach(admin => {
+    // Libellé des confirmations de suppression.
+    admin.name = admin.email;
     admin.departmentNames = admin.isNationalAdmin ?
       "National" :
       (admin.departmentCodes ?? []).map((code: string) => code + " — " + departmentCodeToNameMap.value.get(code)).join(", ");
@@ -132,7 +151,6 @@ function createAdmin(): any {
   return {
     name: "Nouvel administrateur",
     email: "",
-    password: "",
     isNationalAdmin: false,
     departmentCodes: []
   };
