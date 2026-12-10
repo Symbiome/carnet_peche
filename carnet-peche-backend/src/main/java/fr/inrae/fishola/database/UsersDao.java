@@ -188,4 +188,22 @@ public class UsersDao extends AbstractCarnetDao {
     public List<FisholaUser> findByPseudo(String pseudo) {
         return withDao(FisholaUserDao.class, dao -> dao.fetchByPseudo(pseudo));
     }
+
+    /**
+     * Pseudo par défaut d'un pêcheur dont le compte est créé pour lui (import #192,
+     * back-office #376) : prénom et initiale du nom, suffixé d'un numéro s'il est déjà
+     * pris. Le pêcheur peut le changer ensuite dans son profil.
+     *
+     * @param firstName prénom
+     * @param lastName  nom, ou null
+     * @return un pseudo libre
+     */
+    public String uniquePseudo(String firstName, String lastName) {
+        String base = lastName == null ? firstName : "%s %s.".formatted(firstName, lastName.charAt(0));
+        String candidate = base;
+        for (int suffix = 2; !findByPseudo(candidate).isEmpty(); suffix++) {
+            candidate = "%s %d".formatted(base, suffix);
+        }
+        return candidate;
+    }
 }

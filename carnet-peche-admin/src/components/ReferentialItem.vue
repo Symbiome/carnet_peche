@@ -357,6 +357,7 @@
 
 <script setup lang="ts">
 import BackendService from "@/services/BackendService";
+import { describeBackendError } from "@/utils/utils";
 
 import { Editor, EditorContent } from "@tiptap/vue-3";
 import Image from "@tiptap/extension-image";
@@ -526,9 +527,10 @@ async function doSave(onSavedCallback: () => void) {
       input.value.file = null;
       picture.value.file = null;
       Toast.open({
-        message:
-          "Erreur lors de la création. Veuillez vérifier qu'un élément avec ce nom n'existe pas déjà.",
-        type: "is-danger"
+        message: describeBackendError(err,
+          "Erreur lors de la création. Veuillez vérifier qu'un élément avec ce nom n'existe pas déjà."),
+        type: "is-danger",
+        duration: 6000
       });
     }
   }

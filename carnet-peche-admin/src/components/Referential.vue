@@ -25,7 +25,8 @@
       :data="data"
       :striped="true"
       :default-sort="defaultSort"
-      v-model:selected="selection.item"
+      :selected="selection.item"
+      @update:selected="selectRow"
       :loading="!data"
       :class="{ 'clickable-rows': editable }"
     >
@@ -101,13 +102,23 @@
           </button>
         </div>
       </b-table-column>
-      <!-- Deletion button (only displayed if delete is allow) -->
+      <!-- Deletion button (only displayed if delete is allow) and row actions (#376) -->
       <b-table-column
-        v-if="editable && canDelete"
+        v-if="editable && (canDelete || rowActions.length)"
         label="Action"
         v-slot="props"
       >
-        <div @click="showDeleteDialog($event, props.row)">
+        <div class="row-actions">
+          <button
+            v-for="action in rowActions.filter(a => a.visible(props.row))"
+            :key="action.label"
+            class="button is-small is-info is-light"
+            :title="action.label"
+            @click="runRowAction($event, action, props.row)"
+          >
+            <b-icon :icon="action.icon" size="is-small"></b-icon>
+          </button>
+        <div v-if="canDelete" @click="showDeleteDialog($event, props.row)">
           <button
             v-if="allowedDeletionElements.includes(props.row['id'])"
             class="button is-small is-danger"
@@ -127,20 +138,21 @@
             ></b-icon>
           </button>
         </div>
+        </div>
       </b-table-column>
     </b-table>
     <div class="buttons">
       <!-- Creation button (only displayed if createElement is defined) -->
       <button
         class="button is-primary"
-        v-if="editable && createElement != null"
+        v-if="(creatable ?? editable) && createElement != null"
         @click="showCreateDialog()"
       >
         Nouveau
       </button>
     </div>
     <b-modal
-      v-if="editable"
+      v-if="editable || (creatable ?? editable)"
       v-model="isItemSelected"
       trap-focus
       :destroy-on-hide="false"
@@ -164,7 +176,8 @@ import BackendService from "@/services/BackendService";
 
 import ReferentialItem from "@/components/ReferentialItem.vue";
 import UtilityServices from "@/services/UtilityServices";
-import { showLink } from "@/utils/utils";
+import { describeBackendError, showLink } from "@/utils/utils";
+import { RowAction } from "@/components/RowAction";
 import { computed, onMounted, ref, Ref, watch } from "vue";
 import { useDialog, useToast } from "buefy";
 
@@ -189,6 +202,10 @@ interface Props {
   /** Elements used elsewhere can be archived instead of deleted (#202): the backend
    * exposes their usage at url/usage/id and an "archived" flag. */
   archivable?: boolean;
+  /** Creation allowed even when existing rows are not editable (#376). Defaults to editable. */
+  creatable?: boolean | null;
+  /** Extra buttons in the "Action" column (#376); the table is reloaded after each one. */
+  rowActions?: RowAction[];
 }
 
 const {
@@ -202,6 +219,8 @@ const {
   canDelete = false,
   canDeletePredicate = null,
   archivable = false,
+  creatable = null,
+  rowActions = [],
 } = defineProps<Props>();
 
 const data = ref([]);
@@ -238,6 +257,20 @@ async function loadData() {
 
 function formatDate(puet: number[]): string {
   return UtilityServices.formatDate(puet);
+}
+
+function selectRow(row: any) {
+  // Rows open the edition modal only when they are editable.
+  if (editable) {
+    selection.value.item = row;
+  }
+}
+
+async function runRowAction(event: Event, action: RowAction, row: any) {
+  event.stopPropagation();
+  if (await action.run(row)) {
+    loadData();
+  }
 }
 
 function showCreateDialog() {
@@ -302,10 +335,10 @@ function showDeleteDialog(event: Event, element: any) {
           error => {
             Toast.open({
               message:
-                "Erreur lors de la supression de " +
+                "Erreur lors de la suppression de " +
                 (element["name"] || "l'élément") +
                 " : " +
-                error.message,
+                describeBackendError(error, "réessayez plus tard"),
               type: "is-danger"
             });
           }
@@ -408,6 +441,11 @@ async function archive(element: any) {
 
   h1 {
     margin-bottom: 10px;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: 4px;
   }
 
   .count {

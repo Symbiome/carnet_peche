@@ -27,14 +27,21 @@
     :columns="operatorColumns"
     :createElement="createOperator"
     :editable="canManageOperators"
-    :canDelete="false"
+    :canDelete="canManageOperators"
+    :rowActions="rowActions"
   ></Referential>
 </template>
 
 <script setup lang="ts">
 import Referential from "@/components/Referential.vue";
 import BackendService from "@/services/BackendService";
+import { changeStaffRole } from "@/services/StaffRoleService";
+import { RowAction } from "@/components/RowAction";
+import { useDialog, useToast } from "buefy";
 import { ref, Ref } from "vue";
+
+const Dialog = useDialog();
+const Toast = useToast();
 
 const departmentCodeToNameMap = ref(new Map<string, string>());
 const loaded = ref(false);
@@ -42,6 +49,13 @@ const canManageOperators = ref(false);
 const isNationalAdmin = ref(false);
 const ownDepartmentNames = ref("");
 const operatorColumns: Ref<any[]> = ref([]);
+// #376 : un technicien passe administrateur départemental sans recréer son compte.
+const rowActions: RowAction[] = [{
+  label: "Changer le rôle : passer administrateur départemental",
+  icon: "account-arrow-up",
+  visible: () => canManageOperators.value,
+  run: (operator) => changeStaffRole(operator, "DEPARTMENTAL_ADMIN", Dialog, Toast),
+}];
 
 loadDepartments();
 
@@ -78,7 +92,8 @@ async function loadDepartments() {
       field: "email",
       label: "E-mail",
       searchable: true,
-      readOnlyIfFunction: (operator) => { return operator.id; }
+      readOnlyIfFunction: (operator) => { return operator.id; },
+      helpMessage: "Le titulaire reçoit un e-mail pour définir son mot de passe.",
     },
     {
       field: "departmentNames",
@@ -89,14 +104,6 @@ async function loadDepartments() {
       // champ de lecture (le multi-select ci-dessous est réservé au national admin).
       showItemIfFunction: () => !isNationalAdmin.value,
       helpMessage: "Rattachement automatique à vos départements : un administrateur régional ne peut pas choisir les départements d'un technicien.",
-    },
-    {
-      field: "password",
-      label: "Mot de passe",
-      visible: false,
-      showItemIfFunction: (operator) => {
-        return !operator.id;
-      },
     },
     {
       // Le backend (RegisterAdminBean / AdminProfileForAdmin) lit et renvoie « departmentCodes ».
@@ -124,6 +131,8 @@ async function loadDepartments() {
 
 function computeDepartmentNames(operators: any[]) {
   operators.forEach(operator => {
+    // Libellé des confirmations de suppression.
+    operator.name = operator.email;
     operator.departmentNames = (operator.departmentCodes ?? [])
       .map((code: string) => code + " — " + departmentCodeToNameMap.value.get(code))
       .join(", ");
@@ -134,7 +143,6 @@ function createOperator(): any {
   return {
     name: "Nouveau technicien",
     email: "",
-    password: "",
     departmentCodes: [],
     departmentNames: ownDepartmentNames.value
   };

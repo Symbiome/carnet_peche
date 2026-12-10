@@ -190,6 +190,22 @@ public abstract class AbstractCarnetResource {
     }
 
     /**
+     * Gestion des comptes (création, suppression, changement de rôle, #376) :
+     * administrateur national, ou administrateur départemental ayant le droit de
+     * gestion des comptes ({@code can_create_admin}). Le périmètre du compte visé reste
+     * à contrôler par l'appelant.
+     *
+     * @return le compte connecté
+     */
+    protected FisholaAdmin checkCanManageAccounts() throws NotAuthenticatedException, AccessDeniedException {
+        FisholaAdmin admin = checkIsAdmin();
+        if (!Boolean.TRUE.equals(admin.getIsNationalAdmin()) && !Boolean.TRUE.equals(admin.getCanCreateAdmin())) {
+            AccessDeniedException.throwNew("Action réservée aux administrateurs gérant les comptes");
+        }
+        return admin;
+    }
+
+    /**
      * Administrateur NATIONAL uniquement. Réservé aux portées qui ne se cloisonnent pas
      * par périmètre : référentiels nationaux, documentation/éditorial, comptes pêcheurs,
      * consultation des sorties et journal d'audit. Sans cette garde, un administrateur
