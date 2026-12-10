@@ -1,17 +1,15 @@
 -- Catches and catch per unit effort per department (event.county).
--- Same rules as cpue_by_month.sql: effort only from trips lasting
--- 0-24 h, zero-catch trips kept, a catch line without quantity = one fish.
+-- Same rules as cpue_by_month.sql: effort only from trips fishing
+-- 0-24 h (effective hours, pauses excluded), zero-catch trips kept, a catch line without quantity = one fish.
 -- Catch counts use every trip; CPUE columns use only trips with usable effort.
 with trip as (
     select
-        event_id as trip_event_id,
+        e.event_id as trip_event_id,
         coalesce(county, 'Non renseigné') as department,
-        extract(epoch from (
-            nullif(split_part(event_date, '/', 2), '')::timestamptz
-            - split_part(event_date, '/', 1)::timestamptz
-        )) / 3600.0 as fishing_hours
-    from dwh.event
-    where event_type = 'SiteVisit'
+        s.event_duration_value as fishing_hours
+    from dwh.event as e
+    left join dwh.survey as s on s.event_id = e.event_id
+    where e.event_type = 'SiteVisit'
 ),
 
 catch_line as (

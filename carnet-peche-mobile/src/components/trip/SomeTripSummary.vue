@@ -88,6 +88,30 @@
           v-bind:error="finishedAtError"
           v-bind:readonly="readonly"
         />
+        <FormInput
+          v-if="timedPauses"
+          name="pauses"
+          label="Temps de pause"
+          v-bind:modelValue="timedPausesLabel"
+          v-bind:readonly="true"
+        />
+        <FormInput
+          v-else
+          name="pauseMinutes"
+          label="Temps de pause en minutes (optionnel)"
+          type="number"
+          min="0"
+          placeholder="Repas, déplacement…"
+          v-model="pauseMinutes"
+          v-bind:error="pauseMinutesError"
+          v-bind:readonly="readonly"
+        />
+        <FormInput
+          name="fishingDuration"
+          label="Durée de pêche effective"
+          v-bind:modelValue="fishingDuration"
+          v-bind:readonly="true"
+        />
       </div>
     </div>
     <div class="two-columns-row-on-desktop">
@@ -150,7 +174,7 @@ import {
 } from "@/pojos/BackendPojos";
 
 import Helpers from "@/services/Helpers";
-import TripDates from "@/services/TripDates";
+import TripDates, { TripPeriodFields } from "@/services/TripDates";
 import TripsService from "@/services/TripsService";
 import { WeathersTripTypesSpeciesAndTechniques } from "@/services/ReferentialService";
 import ReferentialService from "@/services/ReferentialService";
@@ -186,6 +210,8 @@ export default class SomeTripSummary extends Vue {
   startedAt: string = "";
   endDate: string = "";
   finishedAt: string = "";
+  pauseMinutes: string = "";
+  pauseMinutesError: string = "";
   multiDay: boolean = false;
 
   dateError: string = "";
@@ -311,6 +337,7 @@ export default class SomeTripSummary extends Vue {
     if (someTrip.finishedAt) {
       this.finishedAt = Helpers.truncateTimeToMinutes(someTrip.finishedAt);
     }
+    this.pauseMinutes = someTrip.pauseMinutes ? String(someTrip.pauseMinutes) : "";
 
     someTrip.speciesIds.forEach((speciesId: string) => {
       this.allSpecies.forEach((s) => {
@@ -393,18 +420,42 @@ export default class SomeTripSummary extends Vue {
     });
   }
 
-  private verifyDate(hasError: boolean) {
-    const period = {
+  /** La sortie a des pauses horodatées (sortie en direct, #381) : non modifiables ici. */
+  get timedPauses(): boolean {
+    return TripDates.hasTimedPauses(this.trip);
+  }
+
+  /** « 1h 00min (2 pauses) » */
+  get timedPausesLabel(): string {
+    const count = (this.trip.pauses || []).length;
+    return `${TripDates.formatPauseDuration(this.trip)} (${count} pause${count > 1 ? "s" : ""})`;
+  }
+
+  /** Durée de pêche effective (#381), recalculée à chaque saisie des dates, heures et pauses. */
+  get fishingDuration(): string {
+    const period = this.readonly ? this.trip : this.formPeriod();
+    return TripDates.begin(period) && TripDates.end(period) ? TripDates.formatFishingDuration(period) : "";
+  }
+
+  private formPeriod(): TripPeriodFields {
+    return {
       date: this.date ? TripDates.parseIsoDate(this.date) : undefined,
       startedAt: this.startedAt,
       endDate: this.endDate,
       finishedAt: this.finishedAt,
+      pauses: this.trip.pauses,
+      pauseMinutes: this.timedPauses || !this.pauseMinutes ? 0 : Number(this.pauseMinutes),
     };
+  }
+
+  private verifyDate(hasError: boolean) {
+    const period = this.formPeriod();
     const errors = TripDates.validatePeriod(period, (this.trip as any).catchs);
     this.dateError = errors.dateError;
     this.startedAtError = errors.startedAtError;
     this.endDateError = errors.endDateError;
     this.finishedAtError = errors.finishedAtError;
+    this.pauseMinutesError = errors.pauseMinutesError;
     Object.assign(this.trip!, period);
     return hasError || Object.values(errors).some((error) => !!error);
   }

@@ -1,5 +1,7 @@
 -- One DwC-DP Survey per fishing trip: the sampling effort that turns catches
 -- into catch-per-unit-effort data (duration, number of rods, weather).
+-- The survey duration is the effective fishing time: trip duration minus its
+-- pauses (#381). The trip's begin and end stay in event.event_date.
 {%- set populated_columns = [
     'survey_id', 'event_id', 'reported_weather', 'event_duration_value', 'event_duration_unit',
     'taxon_completeness_reported', 'verbatim_target_scope', 'protocol_names', 'is_abundance_reported',
@@ -13,7 +15,9 @@ with trip as (
         p.protocol_name,
         case
             when t.end_timestamp >= t.begin_timestamp
-                then round((extract(epoch from t.end_timestamp - t.begin_timestamp) / 3600)::numeric, 2)
+                then round(greatest(
+                    (extract(epoch from t.end_timestamp - t.begin_timestamp) - t.pause_minutes * 60) / 3600, 0
+                )::numeric, 2)
         end as duration_hours
     from {{ ref('stg_trip') }} as t
     left join {{ ref('protocol') }} as p on p.protocol_id = 'carnet-peche:' || t.collection_method

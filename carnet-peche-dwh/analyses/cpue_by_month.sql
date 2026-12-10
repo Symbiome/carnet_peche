@@ -1,20 +1,18 @@
 -- Catch per unit effort (fish per fishing hour) per month.
--- Effort = trip duration, read from the trip event_date interval
--- (begin/end, ISO 8601 UTC). Trips without an end, or lasting 0 h or more
--- than 24 h, are left out as unusable effort. Zero-catch trips are kept:
+-- Effort = effective fishing hours of the trip (duration minus pauses, #381),
+-- read from survey.event_duration_value. Trips without a duration, or fishing
+-- 0 h or more than 24 h, are left out as unusable effort. Zero-catch trips are kept:
 -- they lower the CPUE, as they should.
 --   cpue_overall      : total fish / total hours (ratio of sums, robust)
 --   cpue_trip_median  : median of the per-trip CPUE (typical trip)
 with trip as (
     select
-        event_id as trip_event_id,
+        e.event_id as trip_event_id,
         make_date(year, month, 1) as month,
-        extract(epoch from (
-            nullif(split_part(event_date, '/', 2), '')::timestamptz
-            - split_part(event_date, '/', 1)::timestamptz
-        )) / 3600.0 as fishing_hours
-    from dwh.event
-    where event_type = 'SiteVisit'
+        s.event_duration_value as fishing_hours
+    from dwh.event as e
+    left join dwh.survey as s on s.event_id = e.event_id
+    where e.event_type = 'SiteVisit'
 ),
 
 trip_individuals as (

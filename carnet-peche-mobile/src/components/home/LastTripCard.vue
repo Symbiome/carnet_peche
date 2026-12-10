@@ -59,7 +59,9 @@ export default class LastTripCard extends Vue {
   }
 
   get formattedDuration(): string {
-    const totalMinutes = Math.floor((this.trip.durationInSeconds || 0) / 60);
+    // Durée de pêche effective (#381) ; absente des sorties mises en cache avant #381.
+    const seconds = this.trip.fishingDurationInSeconds ?? this.trip.durationInSeconds;
+    const totalMinutes = Math.floor((seconds || 0) / 60);
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
     return hours + "h" + String(minutes).padStart(2, "0");

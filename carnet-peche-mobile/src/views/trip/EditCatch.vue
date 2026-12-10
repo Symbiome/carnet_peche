@@ -412,6 +412,7 @@ export default class EditCatchView extends Vue {
       startedAt: someTrip.startedAt,
       endDate: (someTrip as any).endDate,
       finishedAt: someTrip.finishedAt,
+      pauses: (someTrip as any).pauses,
     };
     // Sortie de plusieurs jours (#237) : la capture se saisit avec sa date et son heure.
     this.multiDayTrip = TripDates.isMultiDay(this.tripPeriod);
@@ -989,6 +990,12 @@ export default class EditCatchView extends Vue {
     }
     if (!TripDates.isCatchWithinTrip(this.tripPeriod, this.aCatch)) {
       this.caughtAtError = TripDates.catchOutOfTripMessage(this.tripPeriod);
+      return "invalid";
+    }
+    // Aucune capture pendant une pause de la sortie (#381).
+    const pause = TripDates.pauseContaining(this.tripPeriod, this.aCatch);
+    if (pause) {
+      this.caughtAtError = TripDates.catchDuringPauseMessage(pause);
       return "invalid";
     }
     return null;

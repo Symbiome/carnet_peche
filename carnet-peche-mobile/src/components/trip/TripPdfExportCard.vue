@@ -241,7 +241,8 @@ export default class TripPdfExportCard extends Vue {
     refData: SpeciesWithAliasAndTechnique
   ) {
     this.currentTrip = trip;
-    this.duration = TripDates.formatDuration(trip as any, true);
+    // Durée de pêche effective (#381), pauses déduites.
+    this.duration = TripDates.formatFishingDuration(trip as any, true);
     // Laisse le temps à TripPositionsMap (remonté via sa `key`) de s'initialiser :
     // son propre mounted() planifie initMap() dans un $nextTick imbriqué.
     await this.$nextTick();
@@ -386,7 +387,7 @@ export default class TripPdfExportCard extends Vue {
     doc.text(multiDayPeriod ? `Dates : ${multiDayPeriod}` : `Date : ${Helpers.formatToLongDate(new Date(trip.date))}`,
       MARGIN_MM, this.cursorY);
     this.cursorY += 6;
-    doc.text(`Durée : ${this.duration}`, MARGIN_MM, this.cursorY);
+    doc.text(`Durée de pêche : ${this.duration}`, MARGIN_MM, this.cursorY);
     this.cursorY += 6;
     if (lakeName) {
       doc.text(`Plan d'eau : ${lakeName}`, MARGIN_MM, this.cursorY);
