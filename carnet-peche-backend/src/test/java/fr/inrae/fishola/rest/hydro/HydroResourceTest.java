@@ -169,6 +169,31 @@ class HydroResourceTest extends AbstractCarnetTest {
         seedRankingCommune(ctx, "99993", "Bourg-en-Bresse", 6);
         seedHomonym(ctx, "IT_HEN_A", "IT Étang Neuf", "01", "POINT(6.0005 0.0005)");
         seedHomonym(ctx, "IT_HEN_B", "IT Étang Neuf", "01", "POINT(7.3 0.5)");
+
+        seedRiverAcrossTwoDepartments(ctx);
+    }
+
+    // #371 : cours d'eau traversant deux communes de deux départements, dont le
+    // centroïde (lat 8.05) tombe dans la commune du Jura alors que l'aval est
+    // dans l'Ain. Loin des autres entités (lng 8.0).
+    private static void seedRiverAcrossTwoDepartments(org.jooq.DSLContext ctx) {
+        ctx.execute("INSERT INTO commune (insee_com, name, geom) VALUES "
+                + "('99992', 'IT Varambon', ST_Multi(ST_MakeEnvelope(7.99, 7.99, 8.01, 8.04, 4326))), "
+                + "('99991', 'IT Jura', ST_Multi(ST_MakeEnvelope(7.99, 8.04, 8.01, 8.11, 4326))) "
+                + "ON CONFLICT DO NOTHING");
+        ctx.execute("INSERT INTO departement (code, name, geom) VALUES "
+                + "('T01', 'IT Ain', ST_Multi(ST_MakeEnvelope(7.9, 7.9, 8.1, 8.04, 4326))), "
+                + "('T39', 'IT Jura', ST_Multi(ST_MakeEnvelope(7.9, 8.04, 8.1, 8.2, 4326))), "
+                + "('T38', 'IT Isère', ST_Multi(ST_MakeEnvelope(8.1, 7.9, 8.2, 8.2, 4326))) "
+                + "ON CONFLICT DO NOTHING");
+        ctx.execute("INSERT INTO water_entity (name, kind, geom, water_entity_code, export_as, department) "
+                + "VALUES ('IT Ain', 'FLOWING', "
+                + "ST_SetSRID(ST_GeomFromText('LINESTRING(8.0 8.0, 8.0 8.1)'), 4326), "
+                + "'IT_AIN', 'IT Ain', 'T39') ON CONFLICT DO NOTHING");
+        ctx.execute("INSERT INTO river_section (water_entity_id, persistent, geom) "
+                + "SELECT id, true, ST_SetSRID(ST_GeomFromText('LINESTRING(8.0 8.0, 8.0 8.1)'), 4326) "
+                + "FROM water_entity WHERE water_entity_code = 'IT_AIN' "
+                + "AND NOT EXISTS (SELECT 1 FROM river_section rs WHERE rs.water_entity_id = water_entity.id)");
     }
 
     private static void seedHomonym(org.jooq.DSLContext ctx, String code, String name, String department, String wkt) {
@@ -192,7 +217,8 @@ class HydroResourceTest extends AbstractCarnetTest {
         ctx.execute("DELETE FROM water_surface WHERE water_entity_id IN "
                 + "(SELECT id FROM water_entity WHERE water_entity_code LIKE 'IT\\_%')");
         ctx.execute("DELETE FROM water_entity WHERE water_entity_code LIKE 'IT\\_%'");
-        ctx.execute("DELETE FROM commune WHERE insee_com IN ('99999', '99998', '99997', '99996', '99995', '99994', '99993')");
+        ctx.execute("DELETE FROM departement WHERE code IN ('T01', 'T39', 'T38')");
+        ctx.execute("DELETE FROM commune WHERE insee_com IN ('99999', '99998', '99997', '99996', '99995', '99994', '99993', '99992', '99991')");
     }
 
     @Test
@@ -453,6 +479,76 @@ class HydroResourceTest extends AbstractCarnetTest {
                 .body("name", equalTo("IT Fier"))
                 .body("kind", equalTo("FLOWING"))
                 .body("commune", equalTo("Annecy"));
+    }
+
+    @Test
+    void nearbyRiverTakesTheCommuneOfItsClosestPoint() {
+        // #371 : chaque pêcheur voit la commune où il pêche, pas celle du centroïde.
+        assertEquals("IT Varambon", nearbyCommune("IT Ain", 8.002, 8.002));
+        assertEquals("IT Jura", nearbyCommune("IT Ain", 8.098, 8.002));
+    }
+
+    @Test
+    void nameSearchShowsDepartmentsOfARiverWithoutAnglerPosition() {
+        // #371 : sans position, pas de commune trompeuse pour un cours d'eau
+        // traversant plusieurs communes, mais les départements qu'il traverse
+        // (pas l'Isère voisine).
+        Map<String, Object> ain = searchOne("IT Ain", null, null);
+
+        assertNull(ain.get("commune"));
+        assertEquals(List.of("T01", "T39"), ain.get("departments"));
+    }
+
+    @Test
+    void nameSearchTakesTheCommuneNearestToTheAngler() {
+        assertEquals("IT Varambon", searchOne("IT Ain", 8.002, 8.002).get("commune"));
+        assertEquals("IT Jura", searchOne("IT Ain", 8.098, 8.002).get("commune"));
+    }
+
+    @Test
+    void getByIdTakesTheCommuneNearestToTheAngler() {
+        var ctx = DSL.using(dataSource, SQLDialect.POSTGRES);
+        UUID ainId = ctx.fetchOne("SELECT id FROM water_entity WHERE water_entity_code = 'IT_AIN'")
+                .get("id", UUID.class);
+
+        given()
+                .cookie(AbstractCarnetResource.USER_AUTHENTICATION_COOKIE_NAME, token)
+                .queryParam("lat", 8.002)
+                .queryParam("lng", 8.002)
+                .when().get("/api/v1/waterEntities/" + ainId)
+                .then().statusCode(200)
+                .body("commune", equalTo("IT Varambon"));
+        given()
+                .cookie(AbstractCarnetResource.USER_AUTHENTICATION_COOKIE_NAME, token)
+                .when().get("/api/v1/waterEntities/" + ainId)
+                .then().statusCode(200)
+                .body("commune", nullValue());
+    }
+
+    private String nearbyCommune(String name, double lat, double lng) {
+        List<Map<String, Object>> items = given()
+                .cookie(AbstractCarnetResource.USER_AUTHENTICATION_COOKIE_NAME, token)
+                .queryParam("lat", lat)
+                .queryParam("lng", lng)
+                .queryParam("radiusM", 2000)
+                .when().get(NEARBY)
+                .then().statusCode(200)
+                .extract().jsonPath().getList("$");
+        return (String) items.get(indexOfName(items, name)).get("commune");
+    }
+
+    private Map<String, Object> searchOne(String name, Double lat, Double lng) {
+        var request = given()
+                .cookie(AbstractCarnetResource.USER_AUTHENTICATION_COOKIE_NAME, token)
+                .queryParam("q", name);
+        if (lat != null) {
+            request = request.queryParam("lat", lat).queryParam("lng", lng);
+        }
+        List<Map<String, Object>> items = request
+                .when().get("/api/v1/waterEntities/search")
+                .then().statusCode(200)
+                .extract().jsonPath().getList("$");
+        return items.get(indexOfName(items, name));
     }
 
     @Test

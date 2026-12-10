@@ -42,6 +42,7 @@
           v-bind:selectedLakes="selectedLakes"
           v-bind:favoriteLakes="noFavorites"
           v-bind:error="lakeIdError"
+          v-bind:anglerPosition="beginPosition"
           v-on:updated="onLakeSelected"
         />
         <FormSelect
@@ -242,6 +243,14 @@ export default class SomeTripSummary extends Vue {
 
   get selectedLakes(): Lake[] {
     return this.currentLake ? [this.currentLake] : [];
+  }
+
+  // Début de la sortie : situe le cours d'eau dans la commune de pêche (#371).
+  get beginPosition(): { lat: number; lng: number } | null {
+    if (this.trip.beginLatitude == null || this.trip.beginLongitude == null) {
+      return null;
+    }
+    return { lat: this.trip.beginLatitude, lng: this.trip.beginLongitude };
   }
 
   get selectedLakeName(): string {

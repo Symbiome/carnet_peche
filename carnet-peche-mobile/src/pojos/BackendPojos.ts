@@ -348,6 +348,7 @@ export interface WaterEntitySearchResult {
     commune?: string;
     codePostal?: string;
     department?: string;
+    departments: string[];
 }
 
 export interface WaterEntityAttribution {
