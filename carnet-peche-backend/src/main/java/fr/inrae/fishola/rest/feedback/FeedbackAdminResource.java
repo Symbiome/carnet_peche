@@ -26,14 +26,17 @@ import fr.inrae.fishola.entities.tables.pojos.UserFeedback;
 import fr.inrae.fishola.rest.AbstractCarnetResource;
 import fr.inrae.fishola.rest.audit.Audited;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -42,7 +45,8 @@ import java.util.UUID;
 
 /**
  * Retours utilisateurs (app pêcheur et administration), réservés aux
- * administrateurs nationaux : liste classée par catégorie et export CSV ou XLSX.
+ * administrateurs nationaux : liste classée par catégorie, suivi (statut,
+ * priorité, note interne) et export CSV ou XLSX.
  */
 @Path("/api/v1/admin/feedbacks")
 @Produces(MediaType.APPLICATION_JSON)
@@ -97,6 +101,36 @@ public class FeedbackAdminResource extends AbstractCarnetResource {
                 .map(Response::ok)
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND))
                 .build();
+    }
+
+    /**
+     * Met à jour le suivi d'un retour : statut, priorité et note interne.
+     *
+     * @param feedbackId identifiant du retour
+     * @param triage     nouveau suivi, remplace l'ancien en entier
+     * @return le retour mis à jour ; 400 si le statut ou la priorité est inconnu, 404 si le retour n'existe pas
+     */
+    @PUT
+    @Path("/{feedbackId}/triage")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Audited(value = "feedback.triage", entityType = "user_feedback", entityIdParam = "feedbackId")
+    public Response triage(@PathParam("feedbackId") UUID feedbackId, FeedbackTriage triage) {
+        checkIsNationalAdmin();
+        if (triage == null || FeedbackStatus.fromCode(triage.status()).isEmpty()) {
+            return badRequest("Statut inconnu");
+        }
+        if (triage.priority() != null && FeedbackPriority.fromCode(triage.priority()).isEmpty()) {
+            return badRequest("Priorité inconnue : " + triage.priority());
+        }
+        return userFeedbackDao.updateTriage(feedbackId, triage.status(), triage.priority(),
+                        StringUtils.trimToNull(triage.adminNote()))
+                .map(Response::ok)
+                .orElseGet(() -> Response.status(Response.Status.NOT_FOUND))
+                .build();
+    }
+
+    private static Response badRequest(String message) {
+        return Response.status(Response.Status.BAD_REQUEST).entity(message).build();
     }
 
     private static Response attachment(Object content, String mediaType, String fileName) {
