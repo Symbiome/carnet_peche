@@ -24,6 +24,7 @@ package fr.inrae.fishola.database;
 import fr.inrae.fishola.entities.tables.pojos.UserFeedback;
 import fr.inrae.fishola.rest.feedback.Feedback;
 import jakarta.inject.Singleton;
+import org.jooq.impl.DSL;
 
 import java.util.List;
 import java.util.Optional;
@@ -86,6 +87,29 @@ public class UserFeedbackDao extends AbstractCarnetDao {
                 .set(USER_FEEDBACK.LOCALE, feedback.locale().orElse(null))
                 .returning(USER_FEEDBACK.ID)
                 .fetchOne(USER_FEEDBACK.ID));
+    }
+
+    /**
+     * Met à jour le suivi d'un retour. La date de changement de statut n'avance
+     * que si le statut change réellement.
+     *
+     * @param feedbackId identifiant du retour
+     * @param status     code de statut déjà validé
+     * @param priority   code de priorité déjà validé, {@code null} pour aucune
+     * @param adminNote  note interne, {@code null} pour aucune
+     * @return le retour mis à jour, vide s'il n'existe pas
+     */
+    public Optional<UserFeedback> updateTriage(UUID feedbackId, String status, String priority, String adminNote) {
+        return withContext(context -> context.update(USER_FEEDBACK)
+                .set(USER_FEEDBACK.STATUS_CHANGED_ON, DSL.when(USER_FEEDBACK.STATUS.ne(status), DSL.currentOffsetDateTime())
+                        .otherwise(USER_FEEDBACK.STATUS_CHANGED_ON))
+                .set(USER_FEEDBACK.STATUS, status)
+                .set(USER_FEEDBACK.PRIORITY, priority)
+                .set(USER_FEEDBACK.ADMIN_NOTE, adminNote)
+                .where(USER_FEEDBACK.ID.eq(feedbackId))
+                .returning()
+                .fetchOptional()
+                .map(updated -> updated.into(UserFeedback.class)));
     }
 
     /** @return tous les retours, classés par catégorie puis du plus récent au plus ancien */

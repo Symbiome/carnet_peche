@@ -51,10 +51,13 @@ import java.util.UUID;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 /**
- * Retours utilisateurs : chaque retour reçu est conservé, la liste et l'export
- * (CSV échappé, XLSX) sont réservés aux administrateurs nationaux.
+ * Retours utilisateurs : chaque retour reçu est conservé, la liste, le suivi
+ * (statut, priorité, note) et l'export (CSV échappé, XLSX) sont réservés aux
+ * administrateurs nationaux.
  */
 @QuarkusTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -166,12 +169,75 @@ class FeedbackAdminTest {
 
     @Test
     void regionalAdminAndOperatorAreDenied() {
+        String feedbackId = sendFeedbackAndGetId("refus" + DOMAIN);
         for (String token : new String[]{regionalToken, operatorToken}) {
             given().cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, token)
                     .when().get("/api/v1/admin/feedbacks")
                     .then().statusCode(403);
             exportAs(token, "csv").then().statusCode(403);
+            triageAs(token, feedbackId, Map.of("status", "done")).then().statusCode(403);
         }
+    }
+
+    @Test
+    void receivedFeedbackStartsUntriaged() {
+        String email = "nouveau" + DOMAIN;
+        sendFeedback(email, "Bug", null);
+
+        given().cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, nationalToken)
+                .when().get("/api/v1/admin/feedbacks")
+                .then().statusCode(200)
+                .body("find { it.email == '" + email + "' }.status", equalTo("new"))
+                .body("find { it.email == '" + email + "' }.priority", nullValue())
+                .body("find { it.email == '" + email + "' }.statusChangedOn", nullValue());
+    }
+
+    @Test
+    void triageUpdatesStatusPriorityAndNote() {
+        String email = "suivi" + DOMAIN;
+        String feedbackId = sendFeedbackAndGetId(email);
+
+        Object statusChangedOn = triageAs(nationalToken, feedbackId,
+                Map.of("status", "planned", "priority", "high", "adminNote", "  Voir issue #400  "))
+                .then().statusCode(200)
+                .body("status", equalTo("planned"))
+                .body("priority", equalTo("high"))
+                .body("adminNote", equalTo("Voir issue #400"))
+                .body("statusChangedOn", notNullValue())
+                .extract().path("statusChangedOn");
+
+        triageAs(nationalToken, feedbackId, Map.of("status", "planned", "priority", "low"))
+                .then().statusCode(200)
+                .body("priority", equalTo("low"))
+                .body("adminNote", nullValue())
+                .body("statusChangedOn", equalTo(statusChangedOn));
+
+        exportAs(nationalToken, "csv").then().statusCode(200)
+                .body(containsString(";oui;Planifié;Basse;"));
+    }
+
+    @Test
+    void triageRejectsUnknownCodesAndMissingFeedback() {
+        String feedbackId = sendFeedbackAndGetId("invalide" + DOMAIN);
+
+        triageAs(nationalToken, feedbackId, Map.of("status", "wip")).then().statusCode(400);
+        triageAs(nationalToken, feedbackId, Map.of("priority", "high")).then().statusCode(400);
+        triageAs(nationalToken, feedbackId, Map.of("status", "done", "priority", "urgent")).then().statusCode(400);
+        triageAs(nationalToken, UUID.randomUUID().toString(), Map.of("status", "done")).then().statusCode(404);
+    }
+
+    private String sendFeedbackAndGetId(String email) {
+        sendFeedback(email, "Suggestion d'amélioration", null);
+        return given().cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, nationalToken)
+                .when().get("/api/v1/admin/feedbacks")
+                .then().statusCode(200)
+                .extract().path("find { it.email == '" + email + "' }.id");
+    }
+
+    private io.restassured.response.Response triageAs(String adminToken, String feedbackId, Map<String, String> triage) {
+        return given().cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, adminToken)
+                .contentType(MediaType.APPLICATION_JSON).body(triage)
+                .when().put("/api/v1/admin/feedbacks/" + feedbackId + "/triage");
     }
 
     private void sendFeedback(String email, String category, String source) {
