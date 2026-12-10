@@ -67,6 +67,11 @@ public final class FeedbackExport {
             new Column("email", UserFeedback::getEmail),
             new Column("description", UserFeedback::getDescription),
             new Column("capture_ecran", feedback -> Boolean.TRUE.equals(feedback.getHasScreenshot()) ? "oui" : "non"),
+            new Column("statut", feedback -> FeedbackStatus.labelOf(feedback.getStatus())),
+            new Column("priorite", feedback -> FeedbackPriority.labelOf(feedback.getPriority())),
+            new Column("date_changement_statut", feedback -> feedback.getStatusChangedOn() == null
+                    ? null : DATE_FORMAT.format(feedback.getStatusChangedOn())),
+            new Column("note_admin", UserFeedback::getAdminNote),
             new Column("page", UserFeedback::getLocation),
             new Column("version_frontend", UserFeedback::getFrontendVersion),
             new Column("version_backend", UserFeedback::getBackendVersion),

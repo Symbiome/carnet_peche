@@ -24,7 +24,8 @@
       <div>
         <h1 class="title">Retours utilisateurs</h1>
         <p class="subtitle is-6">
-          Retours envoyés depuis l'app pêcheur et l'administration, classés par catégorie.
+          Retours envoyés depuis l'app pêcheur et l'administration, classés par catégorie,
+          avec leur statut de traitement et leur priorité.
         </p>
       </div>
       <div class="buttons">
@@ -42,7 +43,25 @@
     <p class="help-note">
       Dépliez une ligne (flèche à gauche) pour lire le retour en entier et voir le contexte technique.
       Cliquez sur « Voir » pour afficher la capture d'écran jointe.
+      Le statut et la priorité sont enregistrés dès qu'ils sont modifiés ; la note interne se rédige dans la ligne dépliée.
     </p>
+
+    <div class="triage-filters">
+      <b-field label="Statut">
+        <b-select v-model="statusFilter" size="is-small">
+          <option :value="NOT_ARCHIVED">Tous sauf archivés</option>
+          <option :value="ALL">Tous</option>
+          <option v-for="status in STATUSES" :key="status.code" :value="status.code">{{ status.label }}</option>
+        </b-select>
+      </b-field>
+      <b-field label="Priorité">
+        <b-select v-model="priorityFilter" size="is-small">
+          <option :value="ALL">Toutes</option>
+          <option v-for="priority in PRIORITIES" :key="priority.code" :value="priority.code">{{ priority.label }}</option>
+          <option :value="NO_PRIORITY">Non définie</option>
+        </b-select>
+      </b-field>
+    </div>
 
     <b-tabs v-model="activeCategory" class="category-tabs">
       <b-tab-item v-for="tab in tabs" :key="tab.value" :value="tab.value" :label="`${tab.label} (${tab.count})`" />
@@ -53,6 +72,21 @@
              :show-detail-icon="true" hoverable narrowed>
       <b-table-column field="receivedOn" label="Date" sortable v-slot="props">
         <span class="nowrap">{{ formatDate(props.row.receivedOn) }}</span>
+      </b-table-column>
+      <b-table-column field="status" label="Statut" sortable :custom-sort="compareStatus" v-slot="props">
+        <b-select :model-value="props.row.status" size="is-small" :disabled="savingId === props.row.id"
+                  :class="`status-${props.row.status}`" aria-label="Statut"
+                  @update:model-value="(status: string) => saveTriage(props.row, { status })">
+          <option v-for="status in STATUSES" :key="status.code" :value="status.code">{{ status.label }}</option>
+        </b-select>
+      </b-table-column>
+      <b-table-column field="priority" label="Priorité" sortable :custom-sort="comparePriority" v-slot="props">
+        <b-select :model-value="props.row.priority" size="is-small" :disabled="savingId === props.row.id"
+                  :class="`priority-${props.row.priority ?? 'none'}`" aria-label="Priorité"
+                  @update:model-value="(priority: string | null) => saveTriage(props.row, { priority })">
+          <option :value="null">—</option>
+          <option v-for="priority in PRIORITIES" :key="priority.code" :value="priority.code">{{ priority.label }}</option>
+        </b-select>
       </b-table-column>
       <b-table-column field="category" label="Catégorie" sortable :visible="activeCategory === ALL" v-slot="props">
         <b-tag :type="categoryTagType(props.row.category)">{{ props.row.category }}</b-tag>
@@ -82,6 +116,18 @@
       <template #detail="props">
         <div class="feedback-detail">
           <p class="description-full">{{ props.row.description || "Pas de description" }}</p>
+          <div class="admin-note">
+            <b-field label="Note interne" :message="statusChangeMessage(props.row)">
+              <b-input type="textarea" rows="2" :model-value="noteDraftOf(props.row)"
+                       placeholder="Lien vers l'issue GitHub, décision, doublon de…"
+                       @update:model-value="(note: string) => (noteDrafts[props.row.id] = note)" />
+            </b-field>
+            <b-button size="is-small" type="is-primary" :loading="savingId === props.row.id"
+                      :disabled="noteDraftOf(props.row) === (props.row.adminNote ?? '')"
+                      @click="saveTriage(props.row, { adminNote: noteDraftOf(props.row) })">
+              Enregistrer la note
+            </b-button>
+          </div>
           <dl class="tech-context">
             <template v-for="item in technicalContext(props.row)" :key="item.label">
               <dt>{{ item.label }}</dt>
@@ -129,6 +175,21 @@ interface UserFeedback {
   screenResolution: string | null;
   displaySize: string | null;
   locale: string | null;
+  status: string;
+  priority: string | null;
+  statusChangedOn: number | null;
+  adminNote: string | null;
+}
+
+interface Triage {
+  status: string;
+  priority: string | null;
+  adminNote: string | null;
+}
+
+interface CodeLabel {
+  code: string;
+  label: string;
 }
 
 interface CategoryTab {
@@ -138,6 +199,22 @@ interface CategoryTab {
 }
 
 const ALL = "__all__";
+const NOT_ARCHIVED = "__not_archived__";
+const NO_PRIORITY = "__none__";
+const STATUSES: CodeLabel[] = [
+  { code: "new", label: "Nouveau" },
+  { code: "planned", label: "Planifié" },
+  { code: "doing", label: "En cours" },
+  { code: "done", label: "Terminé" },
+  { code: "archived", label: "Archivé" },
+  { code: "rejected", label: "Rejeté" },
+];
+const PRIORITIES: CodeLabel[] = [
+  { code: "low", label: "Basse" },
+  { code: "medium", label: "Moyenne" },
+  { code: "high", label: "Haute" },
+  { code: "critical", label: "Critique" },
+];
 const CATEGORY_ORDER = [
   "Bug",
   "Ergonomie",
@@ -157,22 +234,86 @@ const screenshotOpen = ref(false);
 const screenshotUrl = ref("");
 const screenshotCaption = ref("");
 const screenshotLoadingId = ref("");
+const statusFilter = ref(NOT_ARCHIVED);
+const priorityFilter = ref(ALL);
+const savingId = ref("");
+const noteDrafts = ref<Record<string, string>>({});
+
+const triagedFeedbacks = computed(() =>
+  feedbacks.value.filter((feedback) => matchesStatusFilter(feedback) && matchesPriorityFilter(feedback))
+);
 
 const tabs = computed<CategoryTab[]>(() => {
   const counts = new Map<string, number>();
-  feedbacks.value.forEach((feedback) => counts.set(feedback.category, (counts.get(feedback.category) ?? 0) + 1));
+  triagedFeedbacks.value.forEach((feedback) => counts.set(feedback.category, (counts.get(feedback.category) ?? 0) + 1));
   const categories = [...counts.keys()].sort(compareCategories);
   return [
-    { value: ALL, label: "Toutes", count: feedbacks.value.length },
+    { value: ALL, label: "Toutes", count: triagedFeedbacks.value.length },
     ...categories.map((category) => ({ value: category, label: category, count: counts.get(category) ?? 0 })),
   ];
 });
 
 const visibleFeedbacks = computed(() =>
   activeCategory.value === ALL
-    ? feedbacks.value
-    : feedbacks.value.filter((feedback) => feedback.category === activeCategory.value)
+    ? triagedFeedbacks.value
+    : triagedFeedbacks.value.filter((feedback) => feedback.category === activeCategory.value)
 );
+
+/** Le retour passe le filtre de statut (par défaut, les archivés sont masqués). */
+function matchesStatusFilter(feedback: UserFeedback): boolean {
+  if (statusFilter.value === ALL) return true;
+  if (statusFilter.value === NOT_ARCHIVED) return feedback.status !== "archived";
+  return feedback.status === statusFilter.value;
+}
+
+/** Le retour passe le filtre de priorité, « Non définie » retenant ceux sans priorité. */
+function matchesPriorityFilter(feedback: UserFeedback): boolean {
+  if (priorityFilter.value === ALL) return true;
+  if (priorityFilter.value === NO_PRIORITY) return feedback.priority === null;
+  return feedback.priority === priorityFilter.value;
+}
+
+/** Tri des statuts dans l'ordre du cycle de traitement plutôt qu'alphabétique. */
+function compareStatus(a: UserFeedback, b: UserFeedback, isAsc: boolean): number {
+  const rank = (feedback: UserFeedback) => STATUSES.findIndex((status) => status.code === feedback.status);
+  return isAsc ? rank(a) - rank(b) : rank(b) - rank(a);
+}
+
+/** Tri des priorités de la plus basse à la plus haute, les retours sans priorité en premier. */
+function comparePriority(a: UserFeedback, b: UserFeedback, isAsc: boolean): number {
+  const rank = (feedback: UserFeedback) => PRIORITIES.findIndex((priority) => priority.code === feedback.priority);
+  return isAsc ? rank(a) - rank(b) : rank(b) - rank(a);
+}
+
+/** Note en cours de rédaction, ou la note enregistrée tant qu'elle n'a pas été modifiée. */
+function noteDraftOf(feedback: UserFeedback): string {
+  return noteDrafts.value[feedback.id] ?? feedback.adminNote ?? "";
+}
+
+/** Date du dernier changement de statut, sous le champ de note. */
+function statusChangeMessage(feedback: UserFeedback): string {
+  return feedback.statusChangedOn ? `Statut modifié le ${formatDate(feedback.statusChangedOn)}` : "";
+}
+
+/** Enregistre le suivi du retour (statut, priorité, note) et remplace la ligne par la version du serveur. */
+async function saveTriage(feedback: UserFeedback, changes: Partial<Triage>) {
+  const triage: Triage = {
+    status: feedback.status,
+    priority: feedback.priority,
+    adminNote: feedback.adminNote,
+    ...changes,
+  };
+  savingId.value = feedback.id;
+  try {
+    const updated: UserFeedback = await BackendService.backendPut(`/v1/admin/feedbacks/${feedback.id}/triage`, triage);
+    feedbacks.value = feedbacks.value.map((row) => (row.id === updated.id ? updated : row));
+    if (changes.adminNote !== undefined) delete noteDrafts.value[feedback.id];
+  } catch (err) {
+    Toast.open({ message: "Le suivi du retour n'a pas pu être enregistré, réessayez.", type: "is-danger" });
+  } finally {
+    savingId.value = "";
+  }
+}
 
 /** Ordonne les catégories comme dans le formulaire de retour, les inconnues ensuite par ordre alphabétique. */
 function compareCategories(a: string, b: string): number {
@@ -292,6 +433,56 @@ onUnmounted(closeScreenshot);
   color: #6b7780;
   font-size: 0.9rem;
   margin-bottom: 1rem;
+}
+
+.triage-filters {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+
+  .field {
+    margin-bottom: 0;
+  }
+
+  :deep(.label) {
+    font-size: 0.85rem;
+    margin-bottom: 0.4rem;
+  }
+}
+
+.admin-note {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  max-width: 40rem;
+
+  .field {
+    width: 100%;
+  }
+}
+
+.status-new :deep(select) {
+  border-color: #3e8ed0;
+}
+
+.status-doing :deep(select) {
+  border-color: #ffb70f;
+}
+
+.status-done :deep(select) {
+  border-color: #48c78e;
+}
+
+.priority-high :deep(select) {
+  border-color: #f39c12;
+  font-weight: 600;
+}
+
+.priority-critical :deep(select) {
+  border-color: #f14668;
+  color: #b0102e;
+  font-weight: 600;
 }
 
 .category-tabs :deep(.tab-content) {
