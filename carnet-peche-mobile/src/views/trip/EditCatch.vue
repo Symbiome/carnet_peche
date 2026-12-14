@@ -193,7 +193,8 @@
                 </div>
                 <div class="map" v-if="gpsLocation">
                   <MapLibrePositionMap :lat="gpsLocation.lat" :lng="gpsLocation.lng"
-                    :editable="modifiable" :zoom="11" @dragend="markerDrag" />
+                    :editable="modifiable" :click-to-place="modifiable" :zoom="11"
+                    @position="markerDrag" />
                 </div>
               </div>
 
