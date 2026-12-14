@@ -56,7 +56,9 @@ import java.util.stream.Collectors;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.hasItem;
+import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
+import static org.hamcrest.CoreMatchers.nullValue;
 
 /**
  * Cloisonnement départemental (#159) : un staff régional ne voit / n'édite que
@@ -94,6 +96,7 @@ class DepartmentalScopeTest {
 
     private UUID catchIn74;
     private UUID catchIn73;
+    private static final String SKUNK_SESSION_CODE = "DEPT-SCOPE-BREDOUILLE-74";
 
     @BeforeAll
     @Transactional
@@ -117,6 +120,8 @@ class DepartmentalScopeTest {
 
         catchIn74 = createTripWithCatch("DEPT-SCOPE-74", annecyId, speciesId, techniqueId, "POINT(6.17 45.85)");
         catchIn73 = createTripWithCatch("DEPT-SCOPE-73", bourgetId, speciesId, techniqueId, "POINT(5.87 45.72)");
+        UUID skunkTripIn74 = createTrip("DEPT-SCOPE-74-BREDOUILLE", annecyId, "POINT(6.17 45.85)");
+        ctx.execute("UPDATE trip SET session_code = ? WHERE id = ?", SKUNK_SESSION_CODE, skunkTripIn74);
 
         ManagedContext requestContext = Arc.container().requestContext();
         requestContext.activate();
@@ -129,7 +134,10 @@ class DepartmentalScopeTest {
         }
     }
 
-    private UUID createTripWithCatch(String name, UUID waterEntityId, UUID speciesId, UUID techniqueId, String wktPoint) {
+    /**
+     * Crée une sortie sans prise, positionnée et estampillée de son département.
+     */
+    private UUID createTrip(String name, UUID waterEntityId, String wktPoint) {
         LocalDateTime now = LocalDateTime.now();
         Trip trip = new Trip();
         trip.setCreatedOn(now.minusDays(30));
@@ -145,6 +153,15 @@ class DepartmentalScopeTest {
         // Position via le chemin normal (ST_GeomFromText, SRID 4326) puis estampillage spatial.
         tripsDao.updatePositions(tripId, wktPoint, null);
         tripsDao.stampDepartment(tripId);
+        return tripId;
+    }
+
+    /**
+     * Crée une sortie et une prise, chacune estampillée de son département.
+     */
+    private UUID createTripWithCatch(String name, UUID waterEntityId, UUID speciesId, UUID techniqueId, String wktPoint) {
+        LocalDateTime now = LocalDateTime.now();
+        UUID tripId = createTrip(name, waterEntityId, wktPoint);
 
         Catch aCatch = new Catch();
         aCatch.setTripId(tripId);
@@ -210,6 +227,17 @@ class DepartmentalScopeTest {
                 .then().statusCode(200)
                 .body("elements.catchId", hasItem(catchIn74.toString()))
                 .body("elements.catchId", not(hasItem(catchIn73.toString())));
+    }
+
+    @Test
+    @Order(3)
+    void operatorSeesSkunkTripsOfItsDepartments() {
+        given()
+                .cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, operator74Token)
+                .when().get("/api/v1/trips/export/0/date_de_la_sortie/desc?code_session=" + SKUNK_SESSION_CODE)
+                .then().statusCode(200)
+                .body("total", is(1))
+                .body("elements[0].catchId", nullValue());
     }
 
     @Test
