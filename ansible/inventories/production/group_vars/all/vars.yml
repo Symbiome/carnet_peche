@@ -25,6 +25,7 @@ beta_testers_mode: true
 default_national_admins:
   - maxime.oules@pechermc.fr
   - fabien.chiri@pechermc.fr
+  - arthur@symbiome.eu
 
 # --- Domaines --------------------------------------------------------------
 # À confirmer avec l'UFBRMC et Adventiel (CLAUDE.md §5.6), qui gère le
