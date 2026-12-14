@@ -414,13 +414,20 @@ public class DashboardDao  extends AbstractCarnetDao {
         return result;
     }
 
+    /**
+     * Plus belles prises par espèce selon {@code getter} (taille ou poids). Les lots sont
+     * écartés (#377) : leur poids est un poids total et ils n'ont pas de taille exacte.
+     */
     protected Map<UUID, List<CatchBean>> computeTopCatchs(Collection<Catch> allCatches,
                                                           ListMultimap<UUID, Integer> catchsWithPictures,
                                                           Set<UUID> measurementPictures,
                                                           ToIntFunction<Catch> getter) {
         Multimap<UUID, Catch> catchsBySpecies = Multimaps.index(allCatches, Catch::getSpeciesId);
-        // On commence par retirer les captures dont la valeur est nulle
+        // On commence par retirer les lots et les captures dont la valeur est nulle
         catchsBySpecies = Multimaps.filterValues(catchsBySpecies, aCatch -> {
+            if (quantityOf(aCatch) > 1) {
+                return false;
+            }
             try {
                 return getter.applyAsInt(aCatch) != 0;
             } catch (NullPointerException e) {

@@ -474,9 +474,11 @@ export default class TripPdfExportCard extends Vue {
     const details: string[] = [];
     if (aCatch.size) {
       details.push(`${aCatch.size} cm`);
+    } else if (aCatch.lotMinSize && aCatch.lotMaxSize) {
+      details.push(`${aCatch.lotMinSize}–${aCatch.lotMaxSize} cm`);
     }
     if (aCatch.weight) {
-      details.push(`${aCatch.weight} g`);
+      details.push(aCatch.quantity && aCatch.quantity > 1 ? `${aCatch.weight} g au total` : `${aCatch.weight} g`);
     }
     if (details.length) {
       doc.text(details.join(" - "), textX, textY);
