@@ -855,10 +855,13 @@ export default class TripsService extends AbstractCarnetService {
           result.speciesId = latestSpeciesId;
         }
 
-        // On essaye de récupérer la dernière technique utilisée pour sélectionner la même
+        // On essaye de récupérer la dernière technique utilisée pour sélectionner la même,
+        // à défaut la technique de la sortie si elle n'en déclare qu'une (#411)
         const latestTechniqueId = this.getLatestCatchTechniques(trip);
         if (latestTechniqueId) {
           result.techniqueId = latestTechniqueId;
+        } else if (trip.techniqueIds && trip.techniqueIds.length === 1) {
+          result.techniqueId = trip.techniqueIds[0];
         }
       }
       callback(trip, result);

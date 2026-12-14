@@ -312,6 +312,7 @@ export default class EditCatchView extends Vue {
   lakeId: string = "";
   tripMode: TripMode = "Live";
   tripSpeciesIds: string[] = [];
+  tripTechniqueIds: string[] = [];
   tripOtherSpecies: string = "";
   aCatch: CatchSummary = { id: "" };
 
@@ -418,6 +419,7 @@ export default class EditCatchView extends Vue {
     // Sortie de plusieurs jours (#237) : la capture se saisit avec sa date et son heure.
     this.multiDayTrip = TripDates.isMultiDay(this.tripPeriod);
     this.tripSpeciesIds = someTrip.speciesIds;
+    this.tripTechniqueIds = someTrip.techniqueIds || [];
     this.tripOtherSpecies = someTrip.otherSpecies;
     if (!someCatch.speciesId && someCatch.otherSpecies) {
       someCatch.speciesId = "__other__";
@@ -625,8 +627,11 @@ export default class EditCatchView extends Vue {
       minSize: 0,
       maxSize: 1000
     });
+    // Techniques déclarées pour la sortie en tête de liste (#411), le reste dans l'ordre du référentiel
+    const tripTechniqueIds = new Set(this.tripTechniqueIds);
     data.techniques
       .filter((t) => !t.archived || t.id == this.aCatch.techniqueId)
+      .sort((a, b) => Number(tripTechniqueIds.has(b.id)) - Number(tripTechniqueIds.has(a.id)))
       .forEach((t) => this.allTechniques.push(t));
     // data.states.forEach((s) => this.allReleasedFishStates.push(s));
     this.ready = true;
