@@ -75,6 +75,16 @@ const createTripWithCatch = () =>
 const fetchCatch = (tripId) =>
   cy.request(`${apiUrl()}/v1/trips/${tripId}`).then(({ body }) => body.catchs[0]);
 
+/** Relit la capture jusqu'à ce que le serveur ait reçu la nouvelle position. */
+const waitForMovedCatch = (tripId, attempts = 20) =>
+  fetchCatch(tripId).then((aCatch) => {
+    if (aCatch.latitude !== INITIAL_POSITION.latitude || attempts <= 1) {
+      return aCatch;
+    }
+    cy.wait(500);
+    return waitForMovedCatch(tripId, attempts - 1);
+  });
+
 describe("Positionner une prise en touchant la carte (#375)", () => {
   beforeEach(function () {
     if (!Cypress.env("liveBackend")) {
@@ -90,7 +100,7 @@ describe("Positionner une prise en touchant la carte (#375)", () => {
     createTripWithCatch().then((tripId) => {
       fetchCatch(tripId).then((aCatch) => {
         cy.visit(`/#/trips/${tripId}/catchs/${aCatch.id}`);
-        cy.get(".location .maplibregl-canvas", { timeout: 15000 }).should("be.visible");
+        cy.get(".location .maplibregl-canvas", { timeout: 15000 }).scrollIntoView().should("be.visible");
         cy.get(".location .maplibregl-marker").then(($marker) => {
           const before = $marker[0].getBoundingClientRect();
           cy.get(".location .maplibregl-canvas").click(40, 40);
@@ -101,7 +111,9 @@ describe("Positionner une prise en touchant la carte (#375)", () => {
         });
         cy.get(".footer").contains("Enregistrer").click();
         cy.location("hash").should("match", /^#\/trips\/[^/]+$/);
-        fetchCatch(tripId).should((saved) => {
+        // La capture modifiée est gardée dans la sortie locale : on enregistre la sortie.
+        cy.get(".footer").contains("Enregistrer").click();
+        waitForMovedCatch(tripId).then((saved) => {
           expect(saved.latitude).to.be.greaterThan(INITIAL_POSITION.latitude);
           expect(saved.longitude).to.be.lessThan(INITIAL_POSITION.longitude);
         });
