@@ -79,7 +79,7 @@ public class TripsDao extends AbstractCarnetDao {
      * Colonnes d'export filtrées à l'égalité et non par sous-chaîne (#235) : « enquete » ne
      * doit pas ramener aussi « enquete_souvenir ».
      */
-    private static final Set<String> EXACT_MATCH_EXPORT_COLUMNS = Set.of("origine_donnee");
+    private static final Set<String> EXACT_MATCH_EXPORT_COLUMNS = Set.of("origine_donnee", "bredouille");
     @Inject
     protected CatchsDao catchsDao;
 
@@ -483,6 +483,10 @@ public class TripsDao extends AbstractCarnetDao {
                     .fetchInto(ExportBean.class);
             pcb.offset = offset;
             pcb.total =  context.selectFrom(viewName).where(conditions).stream().count();
+            pcb.totalTrips = context.select(DSL.countDistinct(DSL.field(DSL.name("id_sortie"))))
+                    .from(viewName)
+                    .where(conditions)
+                    .fetchOne(0, Long.class);
             return pcb;
         });
     }

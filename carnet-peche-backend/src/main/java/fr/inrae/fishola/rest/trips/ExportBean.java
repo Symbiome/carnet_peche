@@ -43,6 +43,8 @@ public class ExportBean {
     public Integer tailleMaxDuLot;
     public String origineDonnee;
     public String codeSession;
+    /** « oui » pour la ligne d'une sortie sans prise (#373), « non » sinon. */
+    public String bredouille;
 
     public UUID catchId;
 }

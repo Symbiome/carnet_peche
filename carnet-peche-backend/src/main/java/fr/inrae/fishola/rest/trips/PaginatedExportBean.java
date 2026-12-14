@@ -26,5 +26,7 @@ import java.util.List;
 public class PaginatedExportBean {
         public List<ExportBean> elements;
         public Long total;
+        /** Nombre de sorties distinctes parmi les lignes filtrées (#373). */
+        public Long totalTrips;
         public Integer offset;
 }
