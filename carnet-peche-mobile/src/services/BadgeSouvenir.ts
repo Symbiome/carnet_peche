@@ -213,13 +213,13 @@ export default class BadgeSouvenir {
         return "Une sortie à chaque saison";
       default:
         return trips.length > 1
-          ? `${trips.length} milieux pêchés`
+          ? `${trips.length} spots de pêche`
           : `Sortie du ${this.formatDate(trip.beginTimestamp)}`;
     }
   }
 
   private altitudeHeadline(trip: SouvenirTripBean): string {
-    const name = this.waterEntityName(trip) || "Milieu d'altitude";
+    const name = this.waterEntityName(trip) || "Spot de pêche d'altitude";
     return trip.waterEntityAltitude ? `${name} — ${Math.round(trip.waterEntityAltitude)} m d'altitude` : name;
   }
 

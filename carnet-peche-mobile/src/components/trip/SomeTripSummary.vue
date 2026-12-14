@@ -33,7 +33,7 @@
         <FormInput
           v-if="readonly"
           name="lake"
-          label="Milieu"
+          label="Localisation de la sortie"
           v-bind:modelValue="selectedLakeName"
           v-bind:readonly="true"
         />

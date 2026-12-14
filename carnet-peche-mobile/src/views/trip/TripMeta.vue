@@ -180,7 +180,7 @@ export default class TripMetaView extends Vue {
           );
           if (JSON.stringify(e).indexOf("location unavailable") != -1) {
             this.hereIAmError =
-              "La position n'est pas activée, il n'est pas possible de pré-sélectionner le milieu";
+              "La position n'est pas activée, il n'est pas possible de pré-sélectionner la localisation de la sortie";
             if (!GeolocationService.notifiedPositionDisabled) {
               GeolocationService.notifiedPositionDisabled = true;
               Helpers.alert(
@@ -190,7 +190,7 @@ export default class TripMetaView extends Vue {
             }
           } else if (JSON.stringify(e).indexOf("User denied") != -1) {
             this.hereIAmError =
-              "Partage de position refusé, il n'est pas possible de pré-sélectionner le milieu";
+              "Partage de position refusé, il n'est pas possible de pré-sélectionner la localisation de la sortie";
           }
         }
       );
@@ -217,7 +217,7 @@ export default class TripMetaView extends Vue {
       this.lakeIdError = "";
     } else {
       hasError = true;
-      this.lakeIdError = "Vous devez sélectionner le milieu";
+      this.lakeIdError = "Vous devez sélectionner la localisation de la sortie";
     }
     if (localStorage) {
       localStorage.latestSelectedLakeUUID = this.trip.lakeId
