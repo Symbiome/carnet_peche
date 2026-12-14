@@ -117,6 +117,9 @@ describe("Saisie manuelle — sorties de plusieurs jours (#237)", () => {
       typeTime("Heure de fin prévue", "10:00");
       cy.contains(END_NOT_AFTER_START).should("not.exist");
       cy.contains(CONTROL_AFTER_END).should("not.exist");
+      // Espèce recherchée sans valeur par défaut (#415) : à choisir avant l'envoi.
+      cy.get('input[placeholder="Rechercher une espèce…"]').first().click();
+      cy.contains(".dropdown-item", "Toutes espèces").click();
 
       cy.contains("button", "Enregistrer la sortie").click();
       cy.wait("@submitSortie").its("request.body").should((body) => {

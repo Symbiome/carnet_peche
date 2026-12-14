@@ -85,10 +85,12 @@ public class CarnetVolontaireManualEntryService {
         }
         ManualTripEndValidation.validate(bean.day, bean.startTime, bean.endDay, bean.endTime, today, errors);
         if (bean.fishingMode == null || !CarnetVolontaireSchema.MODES_PECHE.contains(normalize(bean.fishingMode))) {
-            errors.add(new ManualError(null, "fishingMode", "mode de pêche invalide"));
+            errors.add(new ManualError(null, "fishingMode",
+                    bean.fishingMode == null ? "mode de pêche obligatoire" : "mode de pêche invalide"));
         }
         if (bean.rodCount == null || bean.rodCount < 1) {
-            errors.add(new ManualError(null, "rodCount", "le nombre de lignes doit être ≥ 1"));
+            errors.add(new ManualError(null, "rodCount", bean.rodCount == null
+                    ? "nombre de lignes obligatoire" : "le nombre de lignes doit être ≥ 1"));
         }
 
         // --- Référentiel ---

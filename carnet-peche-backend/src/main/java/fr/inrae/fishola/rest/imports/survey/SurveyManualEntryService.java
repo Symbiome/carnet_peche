@@ -194,13 +194,15 @@ public class SurveyManualEntryService {
                                                          List<ManualError> errors) {
         FishingMode fishingMode = resolveFishingMode(angler.fishingMode);
         if (fishingMode == null) {
-            errors.add(new ManualError(index, "fishingMode", "mode de pêche invalide"));
+            errors.add(new ManualError(index, "fishingMode",
+                    angler.fishingMode == null ? "mode de pêche obligatoire" : "mode de pêche invalide"));
         }
         if (angler.techniqueId == null || !importDao.existsTechnique(angler.techniqueId)) {
             errors.add(new ManualError(index, "techniqueId", "technique invalide"));
         }
         if (angler.rodCount == null || angler.rodCount < 1) {
-            errors.add(new ManualError(index, "rodCount", "le nombre de lignes doit être ≥ 1"));
+            errors.add(new ManualError(index, "rodCount", angler.rodCount == null
+                    ? "nombre de lignes obligatoire" : "le nombre de lignes doit être ≥ 1"));
         }
         if (angler.expectedSpeciesId != null && !importDao.existsSpecies(angler.expectedSpeciesId)) {
             errors.add(new ManualError(index, "expectedSpeciesId", "espèce recherchée invalide"));
@@ -232,7 +234,8 @@ public class SurveyManualEntryService {
         }
         DayPeriod dayPeriod = resolveDayPeriod(souvenir.dayPeriod);
         if (dayPeriod == null) {
-            errors.add(new ManualError(index, "souvenir.dayPeriod", "période de la journée invalide"));
+            errors.add(new ManualError(index, "souvenir.dayPeriod", souvenir.dayPeriod == null
+                    ? "période de la journée obligatoire" : "période de la journée invalide"));
         }
         UUID waterEntityId = resolveWaterEntity(souvenir.waterEntityId, souvenir.sitePeche);
         validateWaterEntity(waterEntityId, allowedWaterEntities, index, "souvenir.waterEntityId", "site pêché", errors);
@@ -241,13 +244,15 @@ public class SurveyManualEntryService {
 
         FishingMode fishingMode = resolveFishingMode(souvenir.fishingMode);
         if (fishingMode == null) {
-            errors.add(new ManualError(index, "souvenir.fishingMode", "mode de pêche invalide"));
+            errors.add(new ManualError(index, "souvenir.fishingMode",
+                    souvenir.fishingMode == null ? "mode de pêche obligatoire" : "mode de pêche invalide"));
         }
         if (souvenir.techniqueId == null || !importDao.existsTechnique(souvenir.techniqueId)) {
             errors.add(new ManualError(index, "souvenir.techniqueId", "technique invalide"));
         }
         if (souvenir.rodCount == null || souvenir.rodCount < 1) {
-            errors.add(new ManualError(index, "souvenir.rodCount", "le nombre de lignes doit être ≥ 1"));
+            errors.add(new ManualError(index, "souvenir.rodCount", souvenir.rodCount == null
+                    ? "nombre de lignes obligatoire" : "le nombre de lignes doit être ≥ 1"));
         }
         if (souvenir.expectedSpeciesId != null && !importDao.existsSpecies(souvenir.expectedSpeciesId)) {
             errors.add(new ManualError(index, "souvenir.expectedSpeciesId", "espèce recherchée invalide"));

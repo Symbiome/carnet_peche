@@ -167,6 +167,22 @@ class CarnetVolontaireManualEntryResourceTest {
         Assertions.assertEquals(LocalDateTime.of(2026, 7, 3, 10, 0), saved.get("end_timestamp", LocalDateTime.class));
     }
 
+    /** #415 : mode de pêche et nombre de lignes laissés vides sont signalés comme obligatoires. */
+    @Test
+    void emptyFishingModeAndRodCountAreReportedAsRequired() {
+        CarnetVolontaireTripBean trip = bredouilleTrip(null, null);
+        trip.fishingMode = null;
+        trip.rodCount = null;
+        given()
+                .cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, operatorToken)
+                .contentType("application/json")
+                .body(trip)
+                .when().post(URI)
+                .then().statusCode(400)
+                .body("errors.message", hasItem("mode de pêche obligatoire"))
+                .body("errors.message", hasItem("nombre de lignes obligatoire"));
+    }
+
     /** #237 : une date de fin dans le futur est refusée. */
     @Test
     void endDayInFutureIsRejected() {

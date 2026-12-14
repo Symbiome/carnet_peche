@@ -32,7 +32,7 @@
         <b-input v-model="angler.origin" placeholder="ex. 69, Suisse…"></b-input>
       </b-field>
       <b-field label="Mode de pêche" class="column is-4">
-        <b-select v-model="angler.fishingMode" expanded>
+        <b-select v-model="angler.fishingMode" placeholder="Choisir…" expanded>
           <option v-for="m in FISHING_MODES" :key="m" :value="m">{{ m }}</option>
         </b-select>
       </b-field>
@@ -67,7 +67,7 @@
           <input type="date" class="input" v-model="angler.souvenir.day" :max="todayIso" />
         </b-field>
         <b-field label="Période de la journée" class="column is-3">
-          <b-select v-model="angler.souvenir.dayPeriod" expanded>
+          <b-select v-model="angler.souvenir.dayPeriod" placeholder="Choisir…" expanded>
             <option v-for="p in DAY_PERIODS" :key="p" :value="p">{{ p }}</option>
           </b-select>
         </b-field>
@@ -77,7 +77,7 @@
         </b-field>
 
         <b-field label="Mode de pêche" class="column is-4">
-          <b-select v-model="angler.souvenir.fishingMode" expanded>
+          <b-select v-model="angler.souvenir.fishingMode" placeholder="Choisir…" expanded>
             <option v-for="m in FISHING_MODES" :key="m" :value="m">{{ m }}</option>
           </b-select>
         </b-field>
