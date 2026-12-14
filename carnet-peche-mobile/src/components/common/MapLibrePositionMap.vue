@@ -51,6 +51,8 @@ export default class MapLibrePositionMap extends Vue {
 
     private map: MlMap | null = null;
     private marker: Marker | null = null;
+    /** Dernière position émise par la carte elle-même (clic ou glisser). */
+    private lastEmitted: { lat: number; lng: number } | null = null;
     private detachHydroHover: (() => void) | null = null;
     baseLayer: BaseLayer = 'plan';
 
@@ -87,12 +89,13 @@ export default class MapLibrePositionMap extends Vue {
         if (this.hasCoords()) {
             this.setMarker(this.lng as number, this.lat as number);
         }
-        if (this.clickToPlace && this.editable) {
-            this.map.on('click', (e) => {
-                this.setMarker(e.lngLat.lng, e.lngLat.lat);
-                this.emitPosition(e.lngLat.lng, e.lngLat.lat);
-            });
-        }
+        this.map.on('click', (e) => {
+            if (!this.clickToPlace || !this.editable) {
+                return;
+            }
+            this.setMarker(e.lngLat.lng, e.lngLat.lat);
+            this.emitPosition(e.lngLat.lng, e.lngLat.lat);
+        });
     }
 
     private setMarker(lng: number, lat: number) {
@@ -115,6 +118,7 @@ export default class MapLibrePositionMap extends Vue {
     }
 
     private emitPosition(lng: number, lat: number) {
+        this.lastEmitted = { lat, lng };
         this.$emit('dragend', { lat, lng });
         this.$emit('position', { lat, lng });
     }
@@ -126,6 +130,11 @@ export default class MapLibrePositionMap extends Vue {
             return;
         }
         this.setMarker(this.lng as number, this.lat as number);
+        // Position choisie sur la carte (#375) : on garde le cadrage et le zoom
+        // de l'utilisateur au lieu de recentrer au zoom initial.
+        if (this.lastEmitted?.lat === this.lat && this.lastEmitted?.lng === this.lng) {
+            return;
+        }
         this.map.flyTo({ center: [this.lng as number, this.lat as number], zoom: this.zoom });
     }
 
