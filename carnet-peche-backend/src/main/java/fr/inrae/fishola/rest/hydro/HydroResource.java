@@ -131,7 +131,9 @@ public class HydroResource extends AbstractCarnetResource {
     @Path("/search")
     public Response search(@QueryParam("q") String q,
                            @QueryParam("kind") String kind,
-                           @QueryParam("limit") @DefaultValue("15") int limit) {
+                           @QueryParam("limit") @DefaultValue("15") int limit,
+                           @QueryParam("lat") Double lat,
+                           @QueryParam("lng") Double lng) {
         UserIdAndRenewal userIdAndRenewal = getUserIdOrRenew();
 
         Preconditions.checkArgument(q != null && q.trim().length() >= 2,
@@ -147,7 +149,7 @@ public class HydroResource extends AbstractCarnetResource {
                 "kind doit valoir STILL ou FLOWING."));
 
         List<WaterEntitySearchResult> result =
-                hydroSearchDao.searchWaterEntities(q.trim(), kindFilter, limit);
+                hydroSearchDao.searchWaterEntities(q.trim(), kindFilter, limit, anglerPosition(lat, lng));
         return wrapEntity(result, userIdAndRenewal);
     }
 
@@ -190,12 +192,33 @@ public class HydroResource extends AbstractCarnetResource {
      */
     @GET
     @Path("/{id}")
-    public Response getById(@PathParam("id") UUID id) {
+    public Response getById(@PathParam("id") UUID id,
+                            @QueryParam("lat") Double lat,
+                            @QueryParam("lng") Double lng) {
         UserIdAndRenewal userIdAndRenewal = getUserIdOrRenew();
 
-        Optional<WaterEntitySearchResult> entity = hydroSearchDao.findById(id);
+        Optional<WaterEntitySearchResult> entity = hydroSearchDao.findById(id, anglerPosition(lat, lng));
         return entity
                 .map(e -> wrapEntity(e, userIdAndRenewal))
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    /**
+     * Position facultative du pêcheur, qui situe un cours d'eau dans la commune où il
+     * pêche (#371).
+     *
+     * @param lat latitude, ou null
+     * @param lng longitude, ou null
+     * @return la position si les deux coordonnées sont fournies et valides, sinon vide
+     */
+    private static Optional<GeoPoint> anglerPosition(Double lat, Double lng) {
+        if (lat == null || lng == null) {
+            return Optional.empty();
+        }
+        Preconditions.checkArgument(lat >= -90 && lat <= 90,
+                "lat doit être compris entre -90 et 90.");
+        Preconditions.checkArgument(lng >= -180 && lng <= 180,
+                "lng doit être compris entre -180 et 180.");
+        return Optional.of(ImmutableGeoPoint.builder().lat(lat).lng(lng).build());
     }
 }

@@ -20,6 +20,7 @@
  */
 
 import {TripType, TripMode} from '@/pojos/BackendPojos';
+import { TripPauseFields } from '@/services/TripDates';
 
 export default interface TripMeta {
 
@@ -32,6 +33,8 @@ export default interface TripMeta {
     startedAt?: string;
     endDate?: string; // AAAA-MM-JJ (#237)
     finishedAt?: string;
+    pauses?: TripPauseFields[]; // Pauses en direct (#381)
+    pauseMinutes?: number; // Durée de pause saisie après coup (#381)
     beginLatitude?: number;
     beginLongitude?: number;
     // Copie serveur de la sortie en cours (#378), attribué au démarrage de la sortie.

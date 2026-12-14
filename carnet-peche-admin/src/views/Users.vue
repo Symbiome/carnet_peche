@@ -33,6 +33,8 @@
       :columns="userColumns"
       @elements-loaded="usersLoaded"
       :editable="isNationalAdmin"
+      :creatable="canManageAccounts"
+      :createElement="createAngler"
       :canDelete="true"
     ></Referential>
   </div>
@@ -49,11 +51,24 @@ const Toast = useToast();
 // #188 (E1) : liste ouverte à tout le staff (bornée côté back-end) ; modification et
 // suppression des comptes pêcheurs réservées à l'administrateur national.
 const isNationalAdmin = ref(false);
+// #376 : création d'un pêcheur par les administrateurs qui gèrent les comptes.
+const canManageAccounts = ref(false);
 
 onMounted(async () => {
   const loggedAdmin = await BackendService.backendGet("/v1/admin/check");
   isNationalAdmin.value = loggedAdmin.isNationalAdmin;
+  canManageAccounts.value = loggedAdmin.isNationalAdmin || loggedAdmin.canCreateAdmins;
 });
+
+function createAngler(): any {
+  return {
+    name: "Nouveau pêcheur",
+    firstName: "",
+    lastName: "",
+    email: "",
+    postalCode: "",
+  };
+}
 
 const userEmails = ref("");
 const userColumns: any[] = [
@@ -61,25 +76,27 @@ const userColumns: any[] = [
     field: "id",
     label: "Identifiant",
     visible: false,
-    readOnly: true
+    readOnly: true,
+    showItemIfFunction: (user: any) => !!user.id,
   },
   {
     field: "firstName",
     label: "Prénom",
-    readOnly: true,
+    readOnlyIfFunction: (user: any) => !!user.id,
     searchable: true,
   },
   {
     field: "lastName",
     label: "Nom",
-    readOnly: true,
+    readOnlyIfFunction: (user: any) => !!user.id,
     searchable: true,
   },
   {
     field: "email",
     label: "E-mail",
-    readOnly: true,
+    readOnlyIfFunction: (user: any) => !!user.id,
     searchable: true,
+    helpMessage: "Le pêcheur reçoit un e-mail pour définir son mot de passe.",
   },
   {
     field: "gender",
@@ -87,29 +104,34 @@ const userColumns: any[] = [
     readOnly: true,
     searchable: true,
     visible: false,
+    showItemIfFunction: (user: any) => !!user.id,
   },
   {
     field: "birthYear",
     label: "Année de naissance",
     visible: false,
-    readOnly: true
+    readOnly: true,
+    showItemIfFunction: (user: any) => !!user.id,
   },
   {
     field: "postalCode",
     label: "Code postal",
     visible: false,
-    readOnly: true
+    readOnlyIfFunction: (user: any) => !!user.id,
+    helpMessage: "Rattache le pêcheur à un département : obligatoire pour un administrateur départemental."
   },
   {
     field: "excludeFromExports",
     label: "Exclu des exports",
-    isABoolean: true
+    isABoolean: true,
+    showItemIfFunction: (user: any) => !!user.id,
   },
   {
     field: "createdOn",
     label: "Date de création",
     isADate: true,
-    readOnly: true
+    readOnly: true,
+    showItemIfFunction: (user: any) => !!user.id,
   }
 ];
 

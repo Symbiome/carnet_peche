@@ -223,6 +223,8 @@ export default class TripsService extends AbstractCarnetService {
       startedAt: input.startedAt,
       endDate: TripDates.fromBackendDate(input.endDate),
       finishedAt: input.finishedAt,
+      pauses: input.pauses || [],
+      pauseMinutes: input.pauseMinutes || 0,
       beginLatitude: input.beginLatitude,
       beginLongitude: input.beginLongitude,
       endLatitude: input.endLatitude,
@@ -245,6 +247,7 @@ export default class TripsService extends AbstractCarnetService {
     (result as any).endDate = TripDates.endIsoDate(input as any);
     result.modifiable = true;
     result.durationInSeconds = seconds;
+    result.fishingDurationInSeconds = TripDates.fishingDurationSeconds(input as any);
     result.catchsCount = catchsCount;
     // Sortie issue de dirtyTrips = non encore synchronisée (#10) : badge « En
     // attente ». Les sorties serveur passent par backendTripToLight (pas de flag).
@@ -347,8 +350,11 @@ export default class TripsService extends AbstractCarnetService {
         if (trip.mode == "Live") {
           // Sortie en direct finie un autre jour que celui où elle a commencé (#237) :
           // la date de fin est celle du jour où on la termine.
-          trip.finishedAt = moment().format(moment.HTML5_FMT.TIME_SECONDS);
-          trip.endDate = TripDates.toIsoDate(new Date());
+          const now = moment();
+          trip.finishedAt = now.format(moment.HTML5_FMT.TIME_SECONDS);
+          trip.endDate = TripDates.toIsoDate(now.toDate());
+          // Sortie finie en pause (#381) : la pause s'arrête à la fin de la sortie.
+          TripsService.closeOpenPause(trip, now);
         }
 
         const tripBean: TripBean = <TripBean>trip;
@@ -377,6 +383,27 @@ export default class TripsService extends AbstractCarnetService {
         "Ne doit être appelé que sur une sortie en cours de création. Id=" +
         trip.id
       );
+    }
+  }
+
+  /** Met la sortie en direct en pause (#381) et l'enregistre. */
+  static pauseTrip(trip: TripMain): Promise<string> {
+    if (!TripDates.isPaused(trip)) {
+      trip.pauses = [...(trip.pauses || []), { begin: TripDates.toLocalDateTime() }];
+    }
+    return this.saveTrip0(trip);
+  }
+
+  /** Reprend la pêche sur une sortie en direct en pause (#381) et l'enregistre. */
+  static resumeTrip(trip: TripMain): Promise<string> {
+    TripsService.closeOpenPause(trip, moment());
+    return this.saveTrip0(trip);
+  }
+
+  /** Termine la pause en cours, s'il y en a une. */
+  static closeOpenPause(trip: TripPeriodFields, now: moment.Moment) {
+    if (TripDates.isPaused(trip)) {
+      trip.pauses![trip.pauses!.length - 1].end = TripDates.toLocalDateTime(now);
     }
   }
 
@@ -748,6 +775,10 @@ export default class TripsService extends AbstractCarnetService {
     if (payload.date instanceof Date) {
       payload.date = TripDates.toIsoDate(payload.date);
     }
+    // Pauses (#381) toujours envoyées, même vides : sans elles, le serveur garde celles
+    // déjà enregistrées (applis antérieures). Une pause sans reprise n'est pas envoyée.
+    payload.pauses = (payload.pauses || []).filter((pause: any) => pause && pause.begin && pause.end);
+    payload.pauseMinutes = payload.pauses.length > 0 ? undefined : payload.pauseMinutes || 0;
     if (payload.waterEntityId == null && payload.lakeId != null) {
       payload.waterEntityId = payload.lakeId;
     }
@@ -929,7 +960,9 @@ export default class TripsService extends AbstractCarnetService {
                     "Il y avait une sortie live en cours depuis trop longtemps, on la bascule en sortie à posteriori"
                   );
                   runningTrip.mode = "Afterwards";
-                  this.saveTrip(runningTrip, () => {
+                  // Pause jamais reprise (#381) : sa reprise est inconnue, elle est abandonnée.
+                  runningTrip.pauses = (runningTrip.pauses || []).filter((pause) => !!pause.end);
+                  this.saveTrip(runningTrip as unknown as TripBean, () => {
                     resolve(runningTrip);
                   });
                 }

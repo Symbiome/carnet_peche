@@ -86,7 +86,8 @@ l'identifiant de sortie brut pour `eventID`.
 | `departement.name` | `event.county` |
 | `catch.latitude/longitude`, sinon début de sortie, sinon point de sortie recalé, sinon point de référence du milieu | `event.decimal_latitude/longitude` (EPSG:4326), source dans `georeference_sources` |
 | `trip.collection_method` | `protocol`, `event_protocol`, `survey.protocol_names` |
-| `trip.rod_count` × durée | `survey.sampling_effort_value` (`rod-hours`) |
+| durée de la sortie moins `trip.pause_minutes` (#381) | `survey.event_duration_value` (heures de pêche effectives) |
+| `trip.rod_count` × heures de pêche effectives | `survey.sampling_effort_value` (`rod-hours`) |
 | `weather.name` | `survey.reported_weather` |
 | `trip_expected_species`, `trip.expected_species_id`, `all_species` | `survey_target`, `survey.verbatim_target_scope` |
 | `species.scientific_name`, `name` | `occurrence.scientific_name`, `vernacular_name` |

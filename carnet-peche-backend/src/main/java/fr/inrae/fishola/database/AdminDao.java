@@ -132,6 +132,39 @@ public class AdminDao extends AbstractCarnetDao {
     }
 
 
+    /**
+     * Change le rôle d'un compte staff (#376) sans toucher à son périmètre ni à ses
+     * données : technicien (opérateur) ou administrateur départemental. Le droit de
+     * gestion des comptes est retiré, à réattribuer explicitement.
+     *
+     * @param adminId  compte visé
+     * @param operator true pour technicien, false pour administrateur départemental
+     */
+    public void changeRole(UUID adminId, boolean operator) {
+        newContext().update(FISHOLA_ADMIN)
+                .set(FISHOLA_ADMIN.IS_OPERATOR, operator)
+                .set(FISHOLA_ADMIN.CAN_CREATE_ADMIN, false)
+                .where(FISHOLA_ADMIN.ID.equal(adminId))
+                .execute();
+    }
+
+    /**
+     * Supprime un compte staff (#376). Les données qu'il a produites restent : les
+     * captures validées gardent leur validation (sans le nom du validateur, conservé
+     * par le journal d'activité), ses concours passent au compte qui le supprime.
+     *
+     * @param adminId     compte supprimé
+     * @param successorId compte qui reprend ses concours
+     */
+    public void delete(UUID adminId, UUID successorId) {
+        DSLContext context = newContext();
+        context.execute("UPDATE catch SET validated_by = NULL WHERE validated_by = ?", adminId);
+        context.execute("UPDATE survey_session SET created_by = NULL WHERE created_by = ?", adminId);
+        context.execute("UPDATE gamification_badge_unlock SET attributed_by = NULL WHERE attributed_by = ?", adminId);
+        context.execute("UPDATE competition SET created_by = ? WHERE created_by = ?", successorId, adminId);
+        context.deleteFrom(FISHOLA_ADMIN).where(FISHOLA_ADMIN.ID.equal(adminId)).execute();
+    }
+
     /** Codes département du périmètre d'un compte staff ; ensemble vide = aucune restriction (national). */
     public Set<String> getAllowedDepartments(UUID adminID) {
         return withDao(FisholaAdminDepartmentsDao.class, dao -> dao.fetchByFisholaAdminId(adminID).stream()

@@ -163,23 +163,9 @@ public class AccountImportService {
                     profile.isNationalAdmin(), profile.isOperator(), account.departments().toArray(String[]::new));
         } else {
             usersDao.create(account.firstName(), account.lastName(),
-                    uniquePseudo(account.firstName(), account.lastName()), account.email(),
+                    usersDao.uniquePseudo(account.firstName(), account.lastName()), account.email(),
                     usersDao.hashPassword(account.password()), false, null, null);
         }
-    }
-
-    /**
-     * Pseudo par défaut d'un pêcheur importé : prénom et initiale du nom,
-     * suffixé d'un numéro s'il est déjà pris. Le pêcheur peut le changer
-     * ensuite dans son profil.
-     */
-    private String uniquePseudo(String firstName, String lastName) {
-        String base = lastName == null ? firstName : "%s %s.".formatted(firstName, lastName.charAt(0));
-        String candidate = base;
-        for (int suffix = 2; !usersDao.findByPseudo(candidate).isEmpty(); suffix++) {
-            candidate = "%s %d".formatted(base, suffix);
-        }
-        return candidate;
     }
 
     /**

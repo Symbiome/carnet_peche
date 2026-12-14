@@ -57,6 +57,8 @@
                 v-bind:error="endDateError" />
               <FormInput name="finishedat" label="Heure de fin" type="time" v-model="finishedAt"
                 v-bind:error="finishedAtError" />
+              <FormInput name="pauseMinutes" label="Temps de pause en minutes (optionnel)" type="number" min="0"
+                placeholder="Repas, déplacement…" v-model="pauseMinutes" v-bind:error="pauseMinutesError" />
             </div>
           </div>
 
@@ -123,6 +125,7 @@ export default class TripMetaView extends Vue {
   startedAt: string = "";
   endDate: string = "";
   finishedAt: string = "";
+  pauseMinutes: string = "";
 
   hereIAmError: string = "";
 
@@ -130,6 +133,7 @@ export default class TripMetaView extends Vue {
   startedAtError: string = "";
   endDateError: string = "";
   finishedAtError: string = "";
+  pauseMinutesError: string = "";
   nameError: string = "";
   lakeIdError: string = "";
   typeError: string = "";
@@ -156,6 +160,7 @@ export default class TripMetaView extends Vue {
       if (someTrip.finishedAt) {
         this.finishedAt = someTrip.finishedAt;
       }
+      this.pauseMinutes = someTrip.pauseMinutes ? String(someTrip.pauseMinutes) : "";
     }
 
     if (this.id == Constants.NEW_TRIP_ID) {
@@ -175,7 +180,7 @@ export default class TripMetaView extends Vue {
           );
           if (JSON.stringify(e).indexOf("location unavailable") != -1) {
             this.hereIAmError =
-              "La position n'est pas activée, il n'est pas possible de pré-sélectionner le milieu";
+              "La position n'est pas activée, il n'est pas possible de pré-sélectionner la localisation de la sortie";
             if (!GeolocationService.notifiedPositionDisabled) {
               GeolocationService.notifiedPositionDisabled = true;
               Helpers.alert(
@@ -185,7 +190,7 @@ export default class TripMetaView extends Vue {
             }
           } else if (JSON.stringify(e).indexOf("User denied") != -1) {
             this.hereIAmError =
-              "Partage de position refusé, il n'est pas possible de pré-sélectionner le milieu";
+              "Partage de position refusé, il n'est pas possible de pré-sélectionner la localisation de la sortie";
           }
         }
       );
@@ -212,7 +217,7 @@ export default class TripMetaView extends Vue {
       this.lakeIdError = "";
     } else {
       hasError = true;
-      this.lakeIdError = "Vous devez sélectionner le milieu";
+      this.lakeIdError = "Vous devez sélectionner la localisation de la sortie";
     }
     if (localStorage) {
       localStorage.latestSelectedLakeUUID = this.trip.lakeId
@@ -256,12 +261,14 @@ export default class TripMetaView extends Vue {
       startedAt: this.startedAt,
       endDate: this.endDate,
       finishedAt: this.finishedAt,
+      pauseMinutes: this.pauseMinutes ? Number(this.pauseMinutes) : 0,
     };
     const errors = TripDates.validatePeriod(period, (this.trip as any).catchs);
     this.dateError = errors.dateError;
     this.startedAtError = errors.startedAtError;
     this.endDateError = errors.endDateError;
     this.finishedAtError = errors.finishedAtError;
+    this.pauseMinutesError = errors.pauseMinutesError;
     Object.assign(this.trip!, period);
     return Object.values(errors).some((error) => !!error);
   }

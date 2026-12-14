@@ -21,6 +21,15 @@
 import moment from "moment";
 import Helpers from "@/services/Helpers";
 
+/**
+ * Pause d'une sortie en direct (#381) : date et heure locales AAAA-MM-JJTHH:mm:ss de la mise
+ * en pause et de la reprise ; sans reprise, la sortie est en pause.
+ */
+export interface TripPauseFields {
+  begin: string;
+  end?: string;
+}
+
 /** Champs de dates d'une sortie, communs aux modèles mobiles (TripMeta, TripSummary, TripBean…). */
 export interface TripPeriodFields {
   date?: Date;
@@ -28,6 +37,10 @@ export interface TripPeriodFields {
   /** Date de fin AAAA-MM-JJ (#237) ; absente pour une sortie saisie avant #237. */
   endDate?: string;
   finishedAt?: string;
+  /** Pauses horodatées d'une sortie en direct (#381). */
+  pauses?: TripPauseFields[];
+  /** Durée de pause saisie après coup, en minutes (#381), sans pauses horodatées. */
+  pauseMinutes?: number;
 }
 
 /** Champs d'horodatage d'une capture. */
@@ -43,6 +56,7 @@ export interface TripPeriodErrors {
   startedAtError: string;
   endDateError: string;
   finishedAtError: string;
+  pauseMinutesError: string;
 }
 
 /**
@@ -54,6 +68,11 @@ export default class TripDates {
   static readonly CATCH_OUT_OF_TRIP =
     "La date et l'heure de la capture doivent être comprises entre le début et la fin de la sortie";
   static readonly DEFAULT_MAX_PLAUSIBLE_TRIP_DAYS = 7;
+  static readonly CATCH_DURING_PAUSE = "La capture ne peut pas être horodatée pendant une pause";
+  static readonly PAUSE_OUT_OF_TRIP =
+    "Une pause est en dehors de la sortie : corrigez le début ou la fin de la sortie";
+  static readonly PAUSE_NOT_SHORTER_THAN_TRIP = "La durée des pauses doit être inférieure à la durée de la sortie";
+  static readonly LOCAL_DATE_TIME = "YYYY-MM-DDTHH:mm:ss";
 
   /** Date locale au format AAAA-MM-JJ (jamais en UTC, cf. #237). */
   static toIsoDate(date: Date): string {
@@ -220,7 +239,9 @@ export default class TripDates {
    */
   static validatePeriod(trip: TripPeriodFields, catchs?: CatchTimeFields[],
                         today: moment.Moment = moment()): TripPeriodErrors {
-    const errors: TripPeriodErrors = { dateError: "", startedAtError: "", endDateError: "", finishedAtError: "" };
+    const errors: TripPeriodErrors = {
+      dateError: "", startedAtError: "", endDateError: "", finishedAtError: "", pauseMinutesError: "",
+    };
     const isInFuture = (isoDate: string) => moment(isoDate).isAfter(today, "day");
     if (!trip.date) {
       errors.dateError = "Vous devez renseigner la date de début";
@@ -255,8 +276,110 @@ export default class TripDates {
       errors.finishedAtError = outside == 1
         ? "Une capture est en dehors de la sortie : corrigez sa date et son heure ou celles de la sortie"
         : `${outside} captures sont en dehors de la sortie : corrigez leur date et leur heure ou celles de la sortie`;
+    } else if (!TripDates.arePausesWithinTrip(trip)) {
+      errors.finishedAtError = TripDates.PAUSE_OUT_OF_TRIP;
     }
+    errors.pauseMinutesError = TripDates.validatePauseMinutes(trip);
     return errors;
+  }
+
+  /** Les pauses horodatées tombent dans la sortie, à la minute près (comme le backend). */
+  static arePausesWithinTrip(trip: TripPeriodFields): boolean {
+    const begin = TripDates.begin(trip)?.startOf("minute");
+    const end = TripDates.end(trip)?.clone().endOf("minute");
+    if (!begin || !end) {
+      return true;
+    }
+    const isWithin = (instant: moment.Moment) => !instant.isBefore(begin) && !instant.isAfter(end);
+    return (trip.pauses || []).every((pause) => isWithin(moment(pause.begin))
+      && (!pause.end || isWithin(moment(pause.end))));
+  }
+
+  /** Erreur de la durée de pause saisie après coup, vide si elle est valide ou sans objet. */
+  static validatePauseMinutes(trip: TripPeriodFields): string {
+    if (TripDates.hasTimedPauses(trip) || !trip.pauseMinutes) {
+      return "";
+    }
+    if (!Number.isInteger(trip.pauseMinutes) || trip.pauseMinutes < 0) {
+      return "La durée des pauses doit être un nombre entier de minutes";
+    }
+    return trip.pauseMinutes * 60 >= TripDates.durationSeconds(trip) ? TripDates.PAUSE_NOT_SHORTER_THAN_TRIP : "";
+  }
+
+  /** La sortie a des pauses horodatées (sortie en direct, #381). */
+  static hasTimedPauses(trip: TripPeriodFields): boolean {
+    return !!trip.pauses && trip.pauses.length > 0;
+  }
+
+  /** La sortie en direct est en pause : sa dernière pause n'a pas de reprise. */
+  static isPaused(trip: TripPeriodFields): boolean {
+    const pauses = trip.pauses || [];
+    return pauses.length > 0 && !pauses[pauses.length - 1].end;
+  }
+
+  /** Date et heure locales AAAA-MM-JJTHH:mm:ss d'une mise en pause ou d'une reprise. */
+  static toLocalDateTime(instant: moment.Moment = moment()): string {
+    return instant.format(TripDates.LOCAL_DATE_TIME);
+  }
+
+  /** Durée totale des pauses en secondes ; une pause en cours dure jusqu'à {@code now}. */
+  static pauseSeconds(trip: TripPeriodFields, now: moment.Moment = moment()): number {
+    if (!TripDates.hasTimedPauses(trip)) {
+      return (trip.pauseMinutes || 0) * 60;
+    }
+    return trip.pauses!.reduce((total, pause) => {
+      const end = pause.end ? moment(pause.end) : now;
+      return total + Math.max(0, end.diff(moment(pause.begin), "seconds"));
+    }, 0);
+  }
+
+  /** Durée de pêche effective en secondes (#381) : durée de la sortie moins ses pauses. */
+  static fishingDurationSeconds(trip: TripPeriodFields, now: moment.Moment = moment()): number {
+    return Math.max(0, TripDates.durationSeconds(trip, now) - TripDates.pauseSeconds(trip, now));
+  }
+
+  /** Durée de pêche effective affichée (« 7h 00min »), jusqu'à maintenant pour une sortie en cours. */
+  static formatFishingDuration(trip: TripPeriodFields, includeSeconds: boolean = false): string {
+    return Helpers.formatDuration(moment.duration(TripDates.fishingDurationSeconds(trip), "seconds"), includeSeconds);
+  }
+
+  /** Durée totale des pauses affichée (« 1h 00min »), vide sans pause. */
+  static formatPauseDuration(trip: TripPeriodFields): string {
+    const seconds = TripDates.pauseSeconds(trip);
+    return seconds > 0 ? Helpers.formatDuration(moment.duration(seconds, "seconds"), false) : "";
+  }
+
+  /** « En pause depuis 12:05 », sinon « Pauses : 1h 15min », vide sans pause. */
+  static pauseLabel(trip: TripPeriodFields): string {
+    if (TripDates.isPaused(trip)) {
+      const pauses = trip.pauses!;
+      return `En pause depuis ${moment(pauses[pauses.length - 1].begin).format("HH:mm")}`;
+    }
+    const pauseDuration = TripDates.formatPauseDuration(trip);
+    return pauseDuration ? `Pauses : ${pauseDuration.trim()}` : "";
+  }
+
+  /**
+   * Pause pendant laquelle tombe la capture (#381), à la minute près comme le backend : une
+   * capture à la minute de mise en pause ou de reprise est acceptée. Une pause en cours
+   * s'étend sans fin : la reprise viendra après toute capture qui y tombe.
+   */
+  static pauseContaining(trip: TripPeriodFields, aCatch: CatchTimeFields): TripPauseFields | undefined {
+    const caught = TripDates.catchMoment(trip, aCatch)?.startOf("minute");
+    if (!caught) {
+      return undefined;
+    }
+    return (trip.pauses || []).find((pause) => caught.isAfter(moment(pause.begin).startOf("minute"))
+      && (!pause.end || caught.isBefore(moment(pause.end).startOf("minute"))));
+  }
+
+  /** Message d'une capture refusée pendant une pause, avec les bornes de la pause. */
+  static catchDuringPauseMessage(pause: TripPauseFields): string {
+    const pattern = "DD/MM HH:mm";
+    const bounds = pause.end
+      ? `pause du ${moment(pause.begin).format(pattern)} au ${moment(pause.end).format(pattern)}`
+      : `sortie en pause depuis le ${moment(pause.begin).format(pattern)}`;
+    return `${TripDates.CATCH_DURING_PAUSE} (${bounds})`;
   }
 
   /** La sortie dure plus que la durée plausible paramétrée : à faire confirmer. */

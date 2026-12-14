@@ -23,6 +23,7 @@ package fr.inrae.fishola.database;
 
 import fr.inrae.fishola.rest.commune.CommuneResult;
 import fr.inrae.fishola.rest.commune.ImmutableCommuneResult;
+import fr.inrae.fishola.rest.hydro.GeoPoint;
 import fr.inrae.fishola.rest.hydro.ImmutableGeoPoint;
 import fr.inrae.fishola.rest.hydro.ImmutableNearbyWaterEntity;
 import fr.inrae.fishola.rest.hydro.ImmutableWaterEntityAttribution;
@@ -52,6 +53,40 @@ import java.util.stream.Collectors;
  */
 @Singleton
 public class HydroSearchDao extends AbstractCarnetDao {
+
+    // Point (ou géométrie) d'un cours d'eau situé dans la liste « autour de moi » ou
+    // par commune : le point de l'entité le plus proche de la position recherchée.
+    private static final String CLOSEST_POINT = "ST_SetSRID(ST_MakePoint(r.cp_lng, r.cp_lat), 4326)";
+
+    // Cours d'eau d'une recherche par nom ou par id (#371) : point le plus proche de la
+    // position du pêcheur (CTE « pos ») ; sans position, sa géométrie entière, qui n'a
+    // une commune que si elle tient dans une seule.
+    private static final String CLOSEST_POINT_TO_ANGLER_OR_WHOLE_GEOMETRY =
+            "COALESCE(ST_ClosestPoint(we.geom, pos.g), we.geom)";
+
+    // Position facultative du pêcheur ; NULL sans position. Bind order: lng, lat.
+    private static final String ANGLER_POSITION_CTE =
+            "WITH pos AS (SELECT ST_SetSRID(ST_MakePoint(?::float8, ?::float8), 4326) AS g) ";
+
+    /**
+     * Jointure de la commune d'une entité hydrographique, alias {@code com}.
+     *
+     * <p>Plan d'eau : commune de son centroïde. Cours d'eau (#371) : son centroïde peut
+     * tomber loin du lieu de pêche (celui de l'Ain est dans le Jura) ; on prend la commune
+     * de {@code flowingGeometry}, qui dépend de la requête.
+     *
+     * @param flowingGeometry expression SQL de la géométrie dont on cherche la commune
+     *                        pour un cours d'eau
+     * @return le fragment SQL {@code LEFT JOIN LATERAL}
+     */
+    private static String communeJoin(String flowingGeometry) {
+        return "LEFT JOIN LATERAL ( "
+                + "  SELECT cm.name, cm.code_postal FROM commune cm "
+                + "  WHERE ST_Contains(cm.geom, CASE WHEN we.kind = 'FLOWING' THEN " + flowingGeometry
+                + "    ELSE ST_SetSRID(ST_MakePoint(we.longitude, we.latitude), 4326) END) "
+                + "  LIMIT 1 "
+                + ") com ON true ";
+    }
 
     // Nearby search: candidate river sections and water surfaces within the
     // metric radius, aggregated to the closest one per water entity (DISTINCT ON
@@ -89,13 +124,9 @@ public class HydroSearchDao extends AbstractCarnetDao {
             + "       com.name AS commune, com.code_postal AS code_postal "
             + "FROM ranked r JOIN water_entity we ON we.id = r.weid "
             // Commune de l'entité (#6/#15/#134, désambiguïsation des homonymes dans
-            // la liste "autour de moi") : même LATERAL join que la recherche
-            // textuelle, sur le centroïde de l'entité (pas le point le plus proche).
-            + "LEFT JOIN LATERAL ( "
-            + "  SELECT c.name, c.code_postal FROM commune c "
-            + "  WHERE ST_Contains(c.geom, ST_SetSRID(ST_MakePoint(we.longitude, we.latitude), 4326)) "
-            + "  LIMIT 1 "
-            + ") com ON true "
+            // la liste "autour de moi") : centroïde d'un plan d'eau, point d'un cours
+            // d'eau le plus proche du pêcheur (#371).
+            + communeJoin(CLOSEST_POINT)
             + "WHERE (?::text IS NULL OR we.kind::text = ?) "
             + "ORDER BY r.dist "
             + "LIMIT ? OFFSET ?";
@@ -178,21 +209,29 @@ public class HydroSearchDao extends AbstractCarnetDao {
                         .build()));
     }
 
+    // Départements traversés par un cours d'eau sans commune (#371), affichés à la
+    // place de la commune. Contours exacts, pas water_entity_department qui inclut le
+    // buffer staff ; calculés pour ces seuls cours d'eau, le coût dépendant de leur
+    // longueur. Le département principal couvre un référentiel départements absent.
+    private static final String DEPARTMENTS_COLUMN = "CASE WHEN we.kind = 'FLOWING' AND com.name IS NULL "
+            + "THEN ARRAY(SELECT d.code FROM departement d WHERE ST_Intersects(d.geom, we.geom) "
+            + "  UNION SELECT we.department WHERE we.department IS NOT NULL ORDER BY 1) "
+            + "ELSE ARRAY[]::varchar[] END AS departments ";
+
     // Water entity name search, accent-insensitive and typo-tolerant (same
     // strategy as communes), with an optional kind filter and only entities that
-    // have a geometry (so a centroid is available). Bind order: q (ILIKE where),
-    // q (% where), kind, kind, q x RELEVANCE_BINDS, limit.
+    // have a geometry (so a centroid is available). Bind order: lng, lat (angler
+    // position, nullable), q (ILIKE where), q (% where), kind, kind,
+    // q x RELEVANCE_BINDS, limit.
     private static final String SEARCH_ENTITIES_SQL = ""
+            + ANGLER_POSITION_CTE
             + "SELECT we.id, we.name, we.kind::text AS kind, we.latitude, we.longitude, "
-            + "       we.department, com.name AS commune, com.code_postal AS code_postal "
-            + "FROM water_entity we "
-            // Commune contenant le centroïde de l'entité (#6/#15, désambiguïsation
-            // des homonymes) ; NULL si le référentiel commune ne couvre pas la zone.
-            + "LEFT JOIN LATERAL ( "
-            + "  SELECT c.name, c.code_postal FROM commune c "
-            + "  WHERE ST_Contains(c.geom, ST_SetSRID(ST_MakePoint(we.longitude, we.latitude), 4326)) "
-            + "  LIMIT 1 "
-            + ") com ON true "
+            + "       we.department, com.name AS commune, com.code_postal AS code_postal, "
+            + DEPARTMENTS_COLUMN
+            + "FROM water_entity we CROSS JOIN pos "
+            // Commune de l'entité (#6/#15, désambiguïsation des homonymes, #371 pour les
+            // cours d'eau) ; NULL si le référentiel commune ne couvre pas la zone.
+            + communeJoin(CLOSEST_POINT_TO_ANGLER_OR_WHOLE_GEOMETRY)
             + "WHERE we.geom IS NOT NULL "
             + "  AND (f_unaccent(we.name) ILIKE '%' || f_unaccent(?) || '%' "
             + "       OR f_unaccent(we.name) % f_unaccent(?)) "
@@ -204,16 +243,15 @@ public class HydroSearchDao extends AbstractCarnetDao {
     // universelle »). Même LATERAL join que la recherche, mais ciblé sur un id :
     // sert à afficher la commune quand l'entité est choisie hors recherche
     // (tap carte, mode liste). On exige lat/lng non nuls (centroïde requis par
-    // le bean, et une entité tapable/proche a toujours une géométrie).
+    // le bean, et une entité tapable/proche a toujours une géométrie). Bind order:
+    // lng, lat (angler position, nullable), id.
     private static final String FIND_BY_ID_SQL = ""
+            + ANGLER_POSITION_CTE
             + "SELECT we.id, we.name, we.kind::text AS kind, we.latitude, we.longitude, "
-            + "       we.department, com.name AS commune, com.code_postal AS code_postal "
-            + "FROM water_entity we "
-            + "LEFT JOIN LATERAL ( "
-            + "  SELECT c.name, c.code_postal FROM commune c "
-            + "  WHERE ST_Contains(c.geom, ST_SetSRID(ST_MakePoint(we.longitude, we.latitude), 4326)) "
-            + "  LIMIT 1 "
-            + ") com ON true "
+            + "       we.department, com.name AS commune, com.code_postal AS code_postal, "
+            + DEPARTMENTS_COLUMN
+            + "FROM water_entity we CROSS JOIN pos "
+            + communeJoin(CLOSEST_POINT_TO_ANGLER_OR_WHOLE_GEOMETRY)
             + "WHERE we.id = ? "
             + "  AND we.latitude IS NOT NULL AND we.longitude IS NOT NULL "
             + "LIMIT 1";
@@ -222,9 +260,9 @@ public class HydroSearchDao extends AbstractCarnetDao {
      * Resolves a single water entity by id, enriched with its commune and postal
      * code (#15). Empty if the id is unknown or the entity has no centroid.
      */
-    public Optional<WaterEntitySearchResult> findById(UUID id) {
+    public Optional<WaterEntitySearchResult> findById(UUID id, Optional<GeoPoint> anglerPosition) {
         return withContext(context -> context
-                .fetch(FIND_BY_ID_SQL, id)
+                .fetch(FIND_BY_ID_SQL, lng(anglerPosition), lat(anglerPosition), id)
                 .map(HydroSearchDao::toSearchResult))
                 .stream().findFirst();
     }
@@ -241,7 +279,16 @@ public class HydroSearchDao extends AbstractCarnetDao {
                 .commune(Optional.ofNullable(rec.get("commune", String.class)))
                 .codePostal(Optional.ofNullable(rec.get("code_postal", String.class)))
                 .department(Optional.ofNullable(rec.get("department", String.class)))
+                .departments(List.of(rec.get("departments", String[].class)))
                 .build();
+    }
+
+    private static Double lng(Optional<GeoPoint> position) {
+        return position.map(GeoPoint::lng).orElse(null);
+    }
+
+    private static Double lat(Optional<GeoPoint> position) {
+        return position.map(GeoPoint::lat).orElse(null);
     }
 
     /**
@@ -249,11 +296,14 @@ public class HydroSearchDao extends AbstractCarnetDao {
      * tolerant), optionally filtered by kind, exact matches first, then
      * prefix, whole-word and similar matches.
      */
-    public List<WaterEntitySearchResult> searchWaterEntities(String query, Optional<String> kind, int limit) {
+    public List<WaterEntitySearchResult> searchWaterEntities(String query, Optional<String> kind, int limit,
+                                                             Optional<GeoPoint> anglerPosition) {
         String q = forSearch(query);
         String kindFilter = kind.orElse(null);
+        List<Object> binds = new ArrayList<>(Arrays.asList(lng(anglerPosition), lat(anglerPosition)));
+        binds.addAll(Arrays.asList(searchBinds(q, Arrays.<Object>asList(kindFilter, kindFilter), limit)));
         return withContext(context -> context
-                .fetch(SEARCH_ENTITIES_SQL, searchBinds(q, Arrays.<Object>asList(kindFilter, kindFilter), limit))
+                .fetch(SEARCH_ENTITIES_SQL, binds.toArray())
                 .map(HydroSearchDao::toSearchResult));
     }
 
@@ -289,13 +339,9 @@ public class HydroSearchDao extends AbstractCarnetDao {
                 : "";
         String sql = "SELECT we.id, we.name, we.department, com.name AS commune "
                 + "FROM water_entity we "
-                // Commune du centroïde : départage les homonymes d'un même département (#230).
-                + "LEFT JOIN LATERAL ( "
-                + "  SELECT c.name FROM commune c "
-                + "  WHERE we.latitude IS NOT NULL AND we.longitude IS NOT NULL "
-                + "    AND ST_Contains(c.geom, ST_SetSRID(ST_MakePoint(we.longitude, we.latitude), 4326)) "
-                + "  LIMIT 1 "
-                + ") com ON true "
+                // Commune de l'entité : départage les homonymes d'un même département
+                // (#230) ; un cours d'eau n'en a que s'il tient dans une seule (#371).
+                + communeJoin("we.geom")
                 + "LEFT JOIN fishola_admin_favorite_water_entity fav "
                 + "  ON fav.water_entity_id = we.id AND fav.fishola_admin_id = ?::uuid "
                 + "WHERE (f_unaccent(we.name) ILIKE '%' || f_unaccent(?) || '%' "
@@ -349,13 +395,10 @@ public class HydroSearchDao extends AbstractCarnetDao {
             + "       com.name AS commune, com.code_postal AS code_postal "
             + "FROM ranked r JOIN water_entity we ON we.id = r.weid "
             // Commune de l'entité (#134) : peut différer de la commune recherchée,
-            // une entité proche de sa frontière peut avoir son centroïde ailleurs.
+            // une entité proche de sa frontière peut avoir son centroïde ailleurs. Pour
+            // un cours d'eau, point le plus proche du centre de la commune recherchée (#371).
             // Alias "cm" (pas "c") : la CTE "c" ci-dessus est la commune recherchée.
-            + "LEFT JOIN LATERAL ( "
-            + "  SELECT cm.name, cm.code_postal FROM commune cm "
-            + "  WHERE ST_Contains(cm.geom, ST_SetSRID(ST_MakePoint(we.longitude, we.latitude), 4326)) "
-            + "  LIMIT 1 "
-            + ") com ON true "
+            + communeJoin(CLOSEST_POINT)
             + "ORDER BY r.dist";
 
     /**

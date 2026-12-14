@@ -153,7 +153,8 @@ export default class EditTripView extends Vue {
       );
     }
     this.ready = true;
-    this.duration = TripDates.formatDuration(this.trip as any, true);
+    // Durée de pêche effective (#381), pauses déduites.
+    this.duration = TripDates.formatFishingDuration(this.trip as any, true);
   }
 
   startSave() {

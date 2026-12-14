@@ -1,12 +1,13 @@
 -- Jeu de données Superset « cpue_sortie_espece » du tableau de bord CPUE.
--- Une ligne par sortie à l'effort exploitable (durée connue, 0-24 h) et par
+-- Une ligne par sortie à l'effort exploitable (heures de pêche effectives,
+-- pauses déduites (#381), connues et entre 0 et 24 h) et par
 -- espèce capturée ou ciblée au moins une fois dans le data warehouse, avec
 -- 0 poisson si l'espèce n'a pas été prise lors de la sortie. Ainsi, filtrer une
 -- espèce garde les heures de toutes les sorties. Les métriques du jeu de données
 -- divisent les heures par COUNT(DISTINCT species) pour ne compter chaque sortie
 -- qu'une fois. Mêmes règles que carnet-peche-dwh/analyses/cpue_by_month.sql.
 --
--- target_fishing_hours répartit la durée de la sortie à parts égales entre les
+-- target_fishing_hours répartit les heures de pêche de la sortie à parts égales entre les
 -- espèces ciblées par le pêcheur (0 pour les autres) : leur somme donne l'effort
 -- par espèce ciblée. Les sorties sans espèce ciblée n'y figurent pas. Le
 -- data warehouse ne donne que le nom scientifique des espèces ciblées : leur nom
@@ -17,16 +18,14 @@
 -- nom du département, rapproché ici des noms de la table departement de l'appli.
 with trip as (
     select
-        event_id as trip_event_id,
+        e.event_id as trip_event_id,
         year,
         make_date(year, month, 1) as month,
         coalesce(county, 'Non renseigné') as department,
-        extract(epoch from (
-            nullif(split_part(event_date, '/', 2), '')::timestamptz
-            - split_part(event_date, '/', 1)::timestamptz
-        )) / 3600.0 as fishing_hours
-    from dwh.event
-    where event_type = 'SiteVisit'
+        s.event_duration_value as fishing_hours
+    from dwh.event as e
+    left join dwh.survey as s on s.event_id = e.event_id
+    where e.event_type = 'SiteVisit'
 ),
 
 department_iso_code as (

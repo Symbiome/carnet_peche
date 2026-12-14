@@ -30,12 +30,14 @@ import fr.inrae.fishola.exceptions.CarnetTechnicalException;
 import fr.inrae.fishola.mails.CarnetMail;
 import fr.inrae.fishola.mails.ImmutableCarnetMail;
 import fr.inrae.fishola.rest.security.AbstractSecurityCarnetResource;
+import fr.inrae.fishola.rest.security.AccountInvitationService;
 import fr.inrae.fishola.rest.security.AdminProfileForAdmin;
 import fr.inrae.fishola.rest.security.LoginBean;
 import fr.inrae.fishola.rest.security.RegistrationPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -72,6 +74,9 @@ public class AdminResource extends AbstractSecurityCarnetResource {
 
     @Inject
     protected RegistrationPolicy registrationPolicy;
+
+    @Inject
+    protected AccountInvitationService invitationService;
 
     @POST
     @Path("/login")
@@ -165,8 +170,31 @@ public class AdminResource extends AbstractSecurityCarnetResource {
                 && !adminDao.getAllowedDepartments(currentAdmin.getId()).containsAll(bean.departmentCodes)) {
             throw new ForbiddenException("Un ou plusieurs départements sont hors de votre périmètre");
         }
-        Map<String, String> validationErrors = new HashMap<>();
         String email = StringUtils.trimToEmpty(bean.email).toLowerCase();
+        Map<String, String> validationErrors = staffCreationErrors(bean, email);
+        if (!validationErrors.isEmpty()) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(validationErrors).build();
+        }
+
+        // Modèle par rôle : un opérateur n'est pas administrateur (jamais can_create_admin).
+        boolean isOperator = Boolean.TRUE.equals(bean.isOperator);
+        boolean canCreateAdmin = !isOperator && Boolean.TRUE.equals(bean.canCreateAdmin);
+
+        // #376 : sans mot de passe saisi, le compte est créé tout de suite et son titulaire
+        // reçoit un e-mail pour définir le sien.
+        if (StringUtils.isBlank(bean.password)) {
+            String pendingPassword = invitationService.newPendingPasswordHash();
+            adminDao.create(email, pendingPassword, canCreateAdmin, false, isOperator,
+                    bean.departmentCodes.toArray(String[]::new));
+            invitationService.sendInvitation(request, email, AccountInvitationService.InvitedAccount.STAFF,
+                    pendingPassword, null);
+            return Response.ok().build();
+        }
+        return sendRegistrationVerification(bean, email, canCreateAdmin, isOperator, request);
+    }
+
+    private Map<String, String> staffCreationErrors(RegisterAdminBean bean, String email) {
+        Map<String, String> validationErrors = new HashMap<>();
         if (StringUtils.isEmpty(email)) {
             validationErrors.put(CLAIM_EMAIL, "L'e-mail est obligatoire");
         } else if (!isEmailInValidFormat(email)) {
@@ -182,23 +210,19 @@ public class AdminResource extends AbstractSecurityCarnetResource {
             validationErrors.put(CLAIM_DEPARTMENT_CODES, "Code département inconnu");
         }
 
-        Optional<String> passwordError = validatePassword(bean.password);
-        passwordError.ifPresent(error -> validationErrors.put("password", error));
-
-        if (!validationErrors.isEmpty()) {
-            Response response = Response
-                    .status(Response.Status.BAD_REQUEST)
-                    .entity(validationErrors)
-                    .build();
-            return response;
+        if (StringUtils.isNotBlank(bean.password)) {
+            validatePassword(bean.password).ifPresent(error -> validationErrors.put("password", error));
         }
+        return validationErrors;
+    }
 
+    /**
+     * Création avec un mot de passe choisi par l'administrateur : le compte n'est créé
+     * qu'une fois l'e-mail validé par son titulaire.
+     */
+    private Response sendRegistrationVerification(RegisterAdminBean bean, String email, boolean canCreateAdmin,
+                                                  boolean isOperator, HttpServletRequest request) {
         String passwordHashed = adminDao.hashPassword(bean.password);
-
-        // Modèle par rôle : un opérateur n'est pas administrateur (jamais can_create_admin).
-        boolean isOperator = Boolean.TRUE.equals(bean.isOperator);
-        boolean canCreateAdmin = !isOperator && Boolean.TRUE.equals(bean.canCreateAdmin);
-
         Map<String, String> claims = new HashMap<>();
         claims.put(CLAIM_EMAIL, email);
         claims.put(CLAIM_PASSWORD_HASHED, passwordHashed);
@@ -374,6 +398,95 @@ public class AdminResource extends AbstractSecurityCarnetResource {
             bean.isOperator = Boolean.TRUE;
         }
         return updateAdmin(bean, operatorId, request);
+    }
+
+    /**
+     * Supprime un compte administrateur (#376). Cf. {@link #deleteStaff}.
+     *
+     * @param adminId compte supprimé
+     * @return 204, 403 hors périmètre ou pour son propre compte, 404 si inconnu
+     */
+    @DELETE
+    @Path("/{adminId}")
+    @Audited(value = "admin.delete", entityType = "fishola_admin", entityIdParam = "adminId")
+    public Response deleteAdmin(@PathParam("adminId") UUID adminId) {
+        return deleteStaff(adminId, false);
+    }
+
+    /**
+     * Supprime un compte technicien (#376). Cf. {@link #deleteStaff}.
+     *
+     * @param operatorId compte supprimé
+     * @return 204, 403 hors périmètre ou pour son propre compte, 404 si inconnu
+     */
+    @DELETE
+    @Path("/operators/{operatorId}")
+    @Audited(value = "operator.delete", entityType = "fishola_admin", entityIdParam = "operatorId")
+    public Response deleteOperator(@PathParam("operatorId") UUID operatorId) {
+        return deleteStaff(operatorId, true);
+    }
+
+    /**
+     * Change le rôle d'un compte (#376) : technicien ↔ administrateur départemental, sans
+     * recréer le compte ; son périmètre et ses données sont conservés.
+     *
+     * @param adminId compte visé
+     * @param bean    nouveau rôle
+     * @return 204, 400 pour un rôle inconnu, 403 hors périmètre, pour son propre compte
+     * ou pour un national, 404 si inconnu
+     */
+    @PUT
+    @Path("/{adminId}/role")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Audited(value = "admin.role.change", entityType = "fishola_admin", entityIdParam = "adminId")
+    public Response changeRole(@PathParam("adminId") UUID adminId, ChangeRoleBean bean) {
+        FisholaAdmin currentAdmin = checkCanManageAccounts();
+        String role = bean == null ? "" : StringUtils.trimToEmpty(bean.role);
+        if (!ChangeRoleBean.OPERATOR.equals(role) && !ChangeRoleBean.DEPARTMENTAL_ADMIN.equals(role)) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("role", "Rôle inconnu : technicien (OPERATOR) ou administrateur départemental (DEPARTMENTAL_ADMIN)"))
+                    .build();
+        }
+        FisholaAdmin target = findManageableAccount(currentAdmin, adminId);
+        if (Boolean.TRUE.equals(target.getIsNationalAdmin())) {
+            throw new ForbiddenException("Le rôle d'un administrateur national ne se change pas depuis le back-office");
+        }
+        adminDao.changeRole(adminId, ChangeRoleBean.OPERATOR.equals(role));
+        return Response.noContent().build();
+    }
+
+    /**
+     * Suppression d'un compte staff depuis son écran (techniciens ou administrateurs).
+     * Les données qu'il a produites sont conservées, cf. {@link fr.inrae.fishola.database.AdminDao#delete}.
+     */
+    private Response deleteStaff(UUID targetId, boolean operator) {
+        FisholaAdmin currentAdmin = checkCanManageAccounts();
+        FisholaAdmin target = findManageableAccount(currentAdmin, targetId);
+        if (Boolean.TRUE.equals(target.getIsOperator()) != operator) {
+            throw new NotFoundException("Compte inconnu : " + targetId);
+        }
+        adminDao.delete(targetId, currentAdmin.getId());
+        return Response.noContent().build();
+    }
+
+    /**
+     * Compte qu'un administrateur peut supprimer ou dont il peut changer le rôle (#376) :
+     * jamais le sien ; pour un non national, ni un national ni un compte dont le
+     * périmètre déborde du sien (même règle que la modification, #188).
+     */
+    private FisholaAdmin findManageableAccount(FisholaAdmin currentAdmin, UUID targetId) {
+        FisholaAdmin target = adminDao.findById(targetId)
+                .orElseThrow(() -> new NotFoundException("Compte inconnu : " + targetId));
+        if (target.getId().equals(currentAdmin.getId())) {
+            throw new ForbiddenException("Vous ne pouvez ni supprimer votre propre compte ni changer son rôle");
+        }
+        if (!Boolean.TRUE.equals(currentAdmin.getIsNationalAdmin())
+                && (Boolean.TRUE.equals(target.getIsNationalAdmin())
+                    || !adminDao.getAllowedDepartments(currentAdmin.getId())
+                        .containsAll(adminDao.getAllowedDepartments(targetId)))) {
+            throw new ForbiddenException("Ce compte est hors de votre périmètre");
+        }
+        return target;
     }
 
     private boolean doVerifyAfterRegistration(@Context HttpServletRequest request, @QueryParam("t") String token) {

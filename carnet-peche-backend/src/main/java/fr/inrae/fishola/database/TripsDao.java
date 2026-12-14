@@ -34,6 +34,7 @@ import fr.inrae.fishola.entities.tables.records.TripRecord;
 import fr.inrae.fishola.rest.trips.ExportBean;
 import fr.inrae.fishola.rest.trips.PaginatedExportBean;
 import fr.inrae.fishola.rest.trips.PicturePerTripBean;
+import fr.inrae.fishola.rest.trips.TripTimestamps;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.core.MultivaluedMap;
@@ -95,6 +96,9 @@ public class TripsDao extends AbstractCarnetDao {
             newRecord.changed(Tables.TRIP.END_LONGITUDE, false);
             newRecord.changed(Tables.TRIP.SNAPPED_LATITUDE, false);
             newRecord.changed(Tables.TRIP.SNAPPED_LONGITUDE, false);
+            if (trip.getPauseMinutes() == null) {
+                newRecord.changed(Tables.TRIP.PAUSE_MINUTES, false);
+            }
             TripRecord recordInserted = context.insertInto(Tables.TRIP)
                     .set(newRecord)
                     .returning(Tables.TRIP.ID)
@@ -177,6 +181,38 @@ public class TripsDao extends AbstractCarnetDao {
                 .collect(Collectors.toSet());
         withDaoNoResult(TripTechniquesDao.class, dao -> dao.insert(techniques));
         return techniques.size();
+    }
+
+    /**
+     * Remplace les pauses horodatées d'une sortie (#381).
+     *
+     * @param tripId sortie
+     * @param pauses pauses de la sortie, déjà contrôlées
+     */
+    public void setPauses(UUID tripId, List<TripTimestamps.Pause> pauses) {
+        withContextNoResult(context -> {
+            context.deleteFrom(Tables.TRIP_PAUSE).where(Tables.TRIP_PAUSE.TRIP_ID.eq(tripId)).execute();
+            pauses.forEach(pause -> context.insertInto(Tables.TRIP_PAUSE)
+                    .set(Tables.TRIP_PAUSE.TRIP_ID, tripId)
+                    .set(Tables.TRIP_PAUSE.BEGIN_TIMESTAMP, pause.begin())
+                    .set(Tables.TRIP_PAUSE.END_TIMESTAMP, pause.end())
+                    .execute());
+        });
+    }
+
+    /**
+     * Pauses horodatées d'une sortie (#381).
+     *
+     * @param tripId sortie
+     * @return les pauses de la sortie, triées par début
+     */
+    public List<TripTimestamps.Pause> getPauses(UUID tripId) {
+        return withContext(context -> context
+                .select(Tables.TRIP_PAUSE.BEGIN_TIMESTAMP, Tables.TRIP_PAUSE.END_TIMESTAMP)
+                .from(Tables.TRIP_PAUSE)
+                .where(Tables.TRIP_PAUSE.TRIP_ID.eq(tripId))
+                .orderBy(Tables.TRIP_PAUSE.BEGIN_TIMESTAMP)
+                .fetch(record -> new TripTimestamps.Pause(record.value1(), record.value2())));
     }
 
     public List<Trip> listMyTrips(UUID userId, boolean orderDesc, Optional<String> searchTerm, Optional<Integer> yearFilter, Optional<List<UUID>> waterEntitiesFilter) {

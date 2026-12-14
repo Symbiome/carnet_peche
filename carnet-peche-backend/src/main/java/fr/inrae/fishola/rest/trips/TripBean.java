@@ -51,6 +51,11 @@ public class TripBean {
     // alors recalculée par la règle historique (cf. TripTimestamps#endTimestamp).
     public Optional<LocalDate> endDate = Optional.empty();
     public String finishedAt;
+    // Temps de pause (#381) : pauses horodatées d'une sortie en direct, sinon durée totale
+    // saisie après coup. Absents pour les applis antérieures : une mise à jour garde alors
+    // les pauses déjà enregistrées.
+    public Optional<List<TripPauseBean>> pauses = Optional.empty();
+    public Optional<Integer> pauseMinutes = Optional.empty();
     public Optional<UUID> weatherId = Optional.empty();
     public List<CatchBean> catchs;
     public Set<UUID> techniqueIds;
@@ -98,6 +103,8 @@ public class TripBean {
                 ", startedAt=" + startedAt +
                 ", endDate=" + endDate +
                 ", finishedAt=" + finishedAt +
+                ", pauses=" + pauses +
+                ", pauseMinutes=" + pauseMinutes +
                 ", weatherId=" + weatherId +
                 ", catchs=" + CollectionUtils.size(catchs) +
                 ", techniqueIds=" + techniqueIds +
