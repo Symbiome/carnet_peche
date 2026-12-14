@@ -125,7 +125,7 @@
               ></b-icon></td>
           </tr>
           <tr>
-            <th>Sorties</th>
+            <th>Base de données</th>
             <th></th>
             <td></td>
             <td><b-icon

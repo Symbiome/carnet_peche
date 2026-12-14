@@ -61,7 +61,7 @@
         Communications
       </b-navbar-item>
       <b-navbar-item tag="router-link" :to="{ name: 'trips' }">
-        Sorties
+        Base de données
       </b-navbar-item>
       <b-navbar-item tag="router-link" :to="{ name: 'catches-to-validate' }">
         Prises à valider
