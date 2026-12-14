@@ -22,7 +22,8 @@
   <div class="catches">
     <h1>Sorties</h1>
     <b-message type="is-info">
-      Liste de toutes les prises enregistrées sur Carnet de pêche (hors prises de
+      Liste de toutes les sorties enregistrées sur Carnet de pêche, une ligne par
+      prise et une ligne sans prise pour une sortie bredouille (hors sorties de
       l'équipe Carnet de pêche exclues d'office). <br />Vous pouvez filtrer et trier
       selon chaque champ. Seules les lignes non exclues de l'export seront
       exportées dans le fichier CSV et incluses dans les tableaux de bords
@@ -345,8 +346,13 @@ async function exportCsv() {
   hiddenElement.click();
 }
 
+/**
+ * Ouvre la fiche de la prise ; une sortie bredouille n'a pas de prise à ouvrir.
+ */
 function rowClicked(row: any) {
-  router.push("/catch/" + row.catchId);
+  if (row.catchId) {
+    router.push("/catch/" + row.catchId);
+  }
 }
 </script>
 
