@@ -513,7 +513,7 @@ export default class Helpers {
       return Promise.resolve(true);
     }
     return Helpers.confirm(
-      `Taille saisie : ${size} cm, supérieure à la taille maximale de l'espèce sur ce milieu (${maxSize} cm).`,
+      `Taille saisie : ${size} cm, supérieure à la taille maximale de l'espèce sur ce spot de pêche (${maxSize} cm).`,
       "Êtes-vous sûr de la taille de la prise ?",
       "Corriger",
       "Confirmer"
