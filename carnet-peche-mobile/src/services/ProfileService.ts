@@ -27,6 +27,9 @@ import { UserSettings, UpdatePasswordBean, RegistrationStatus, WaterEntity as La
 import UserRegister from "@/pojos/UserRegister";
 import ReferentialService from "./ReferentialService";
 
+const FAVORITE_WATER_ENTITIES_URI = "/v1/security/favorite-waterEntities";
+const FAVORITE_WATER_ENTITIES_CACHE_URI = "/v1/referential/waterEntities/favorites";
+
 export class Credentials {
   constructor(public email: string, public password: string) {}
 }
@@ -72,21 +75,32 @@ export default class ProfileService extends AbstractCarnetService {
     });
   }
 
+  /**
+   * Enregistre les lieux de pêche favoris du pêcheur sur le serveur (#409), pour qu'il
+   * les retrouve après déconnexion ou sur un autre appareil.
+   */
   static async updateFavoriteLakes(favoriteLakes: Lake[]) {
-    return await this.backendPut(
-      "/v1/security/favorite-lakes",
-      favoriteLakes.map((lake) => lake.id)
-    );
+    await this.saveFavoriteWaterEntityIds(favoriteLakes.map((lake) => lake.id));
   }
 
+  /** Ajoute ce lieu de pêche aux favoris du pêcheur s'il n'y est pas déjà. */
   static async addFavoriteLakeIfNotAlreadyFavorite(lakeId: string) {
     const favoriteLakeIds: string[] = (
       await ReferentialService.getFavoriteLakes()
     ).map((l) => l.id);
     if (!favoriteLakeIds.includes(lakeId)) {
       favoriteLakeIds.push(lakeId);
-      await this.backendPut("/v1/security/favorite-lakes", favoriteLakeIds);
+      await this.saveFavoriteWaterEntityIds(favoriteLakeIds);
     }
+  }
+
+  /**
+   * Remplace les favoris du pêcheur côté serveur, puis vide le cache de la liste des
+   * favoris pour que la prochaine lecture reflète l'enregistrement.
+   */
+  static async saveFavoriteWaterEntityIds(waterEntityIds: string[]) {
+    await this.backendPut(FAVORITE_WATER_ENTITIES_URI, waterEntityIds);
+    this.clearCache(FAVORITE_WATER_ENTITIES_CACHE_URI);
   }
 
   static safeDeleteAccount(_profile: UserProfile): Promise<void> {
