@@ -46,7 +46,8 @@ const createTrip = () =>
           startedAt: "08:00",
           finishedAt: "10:00",
           catchs: [],
-          techniqueIds: [techniques[0].id],
+          // Deux techniques : aucune n'est présélectionnée à la saisie (#411).
+          techniqueIds: techniques.slice(0, 2).map((t) => t.id),
           source: "web",
         };
         return cy.request("POST", `${apiUrl()}/v1/trips`, trip).then(({ body }) => body[trip.id]);
