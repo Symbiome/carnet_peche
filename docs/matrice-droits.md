@@ -33,11 +33,13 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 | L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 6 | Créer son compte | Oui | Non | Non | Non | `PUT /security/register` (public) ; comptes staff créés par un admin | ✅ |
+| 6b | Créer un compte pêcheur (#376) | Non | Non | Oui (dép., si `can_create_admin`) | Oui | `POST /security/users` : `checkCanManageAccounts` ; hors national, code postal obligatoire et dans le périmètre, sinon 403 ; le pêcheur reçoit un e-mail pour définir son mot de passe (`POST /security/define-password`) | ✅ |
 | 7 | Modifier son propre profil (mot de passe, consentement RGPD) | Oui | Oui | Oui | Oui | `PUT /security/profile`, `/settings`, `/password` ; staff : `PUT /admin/password` (`checkIsStaff`) | ✅ |
 | 8 | Voir la liste des pêcheurs | Non | Oui (dép.) | Oui (dép.) | Oui | `GET /security/users` : `checkIsStaff` + pêcheurs ayant pêché dans le périmètre ou dont le code postal y est ; `GET /admin/competitions/search-users` : `checkIsStaff`, recherche nationale pour les concours (voulu) | ✅ |
-| 9 | Créer un compte opérateur | Non | Non | Oui (dép., si `can_create_admin`) | Oui | `POST /admin/operators` : `checkIsAdmin` + `can_create_admin` ; opérateur rattaché au périmètre du créateur (#164) | ✅ |
+| 9 | Créer un compte opérateur | Non | Non | Oui (dép., si `can_create_admin`) | Oui | `POST /admin/operators` : `checkIsAdmin` + `can_create_admin` ; opérateur rattaché au périmètre du créateur (#164) ; sans mot de passe saisi, le titulaire reçoit un e-mail pour le définir (#376) | ✅ |
 | 10 | Modifier un compte opérateur | Non | Non | Oui (dép., si `can_create_admin`) | Oui | `PUT /admin/operators/{id}`, `PUT /admin/{id}` : compte cible inclus dans le périmètre, périmètre vide refusé | ✅ |
-| 11 | Désactiver un compte | Non | Non | ? | Oui | pêcheur : `DELETE /security/users/{id}` (`checkIsNationalAdmin`) ; staff : aucun endpoint | ❌ E6 |
+| 11 | Supprimer un compte | Non | Non | Pêcheur : Non ; technicien / administrateur : Oui (dép., si `can_create_admin`) | Oui | pêcheur : `DELETE /security/users/{id}` (`checkIsNationalAdmin`) ; staff (#376) : `DELETE /admin/{id}`, `DELETE /admin/operators/{id}` : `checkCanManageAccounts`, jamais son propre compte, hors national ni un national ni un compte dont le périmètre déborde du sien ; captures validées et concours conservés | ✅ |
+| 11b | Changer le rôle d'un compte : technicien ↔ administrateur départemental (#376) | Non | Non | Oui (dép., si `can_create_admin`) | Oui | `PUT /admin/{id}/role` (`OPERATOR` ou `DEPARTMENTAL_ADMIN`) : mêmes règles que L11 ; le rôle national ne s'attribue pas ; périmètre et données conservés, droit de gestion des comptes retiré | ✅ |
 | 12 | Voir code postal / année de naissance | Non | Oui (dép.) | Oui (dép.) | Oui | exposés par `GET /security/users`, borné comme L8 | ✅ |
 | 13 | Accéder au journal d'audit | Non | Non | Non | Oui | `GET /admin/audit-log` : `checkIsNationalAdmin` | ✅ |
 
@@ -127,7 +129,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 | ~~E5~~ | Corrigé | Export des sorties/prises en `checkIsAdmin` : l'opérateur n'avait ni la liste ni l'export CSV. Corrigé dans #188 : `GET /trips/export` et `/trips/export/{…}` passent en `checkIsStaff`, toujours bornés au périmètre (`DepartmentalScopeTest#operatorExportIsScopedToItsDepartments`). | 17, 22, 52 |
 | ~~E8~~ | Corrigé | L'opérateur pouvait corriger **toute** prise de son périmètre. Corrigé dans #188 : `PUT /trips/catches/{id}` refuse (403) à l'opérateur une prise certaine ou déjà validée ; les administrateurs corrigent toute prise de leur périmètre. La page de détail passe en consultation seule pour l'opérateur (`DepartmentalScopeTest#operatorCorrectsOnlyCatchesPendingValidation`). | 23, 26 |
 | E9 | Moyenne | `PUT /referential/species-aliases-per-waterEntity` : `checkIsAdmin` sans contrôle de périmètre — un régional modifie alias/absences d'espèces de n'importe quel plan d'eau. | 30 |
-| E6 | Basse | Aucun endpoint de désactivation d'un compte staff. | 11 |
+| ~~E6~~ | Corrigé | Aucun endpoint de suppression d'un compte staff. Corrigé dans #376 : suppression et changement de rôle dans le périmètre, jamais sur son propre compte ni vers le national (`AccountManagementTest`). | 11 |
 | E7 | Basse | Aucun endpoint staff de modification/suppression d'une sortie. | 18 |
 | ~~E10~~ | Corrigé | L'anonymisation (`UsersDao.safeDeleteByAnonymiseUser`) ne vide pas `fishola_user.postal_code` et ne supprime pas les permis de pêche téléversés (`fishola_user_licences.content`), alors que A9 impose de supprimer toutes les données personnelles identifiantes. Corrigé dans #188 (`LicenceDaoTest#testAnonymisingUserDeletesLicencesAndPostalCode`). | 55 |
 
@@ -154,7 +156,7 @@ couverts par leurs tickets de correction).
 
 | Domaine | Opérateur (`OperatorAccessTest`, `DepartmentalScopeTest`) | Adm. régional (`RegionalAdminScopeTest`, `DepartmentalScopeTest`) |
 |---|---|---|
-| Compte & profil | audit 403, création d'opérateur 403 | liste des opérateurs 200, liste des pêcheurs 200 (bornée), suppression de pêcheur 403, audit 403 |
+| Compte & profil | audit 403, création d'opérateur 403 | liste des opérateurs 200, liste des pêcheurs 200 (bornée), suppression de pêcheur 403, audit 403 ; création de pêcheur, suppression et changement de rôle de technicien/administrateur dans le périmètre 200, hors périmètre ou sur soi 403 (`AccountManagementTest`) |
 | Sessions / prises | export et liste paginée bornés (`operatorExportIsScopedToItsDepartments`) ; prises à valider 200 ; prise hors dép. lecture/validation 403, dans dép. 200 | export 200 (borné) ; prises à valider 200 ; prise hors dép. 403 |
 | Entités hydrographiques | liste bornée aux départements | liste bornée aux départements |
 | Espèces | création 403 | création 403 ; météo 403 |

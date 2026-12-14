@@ -131,7 +131,8 @@ import MapLibreMap from "@/components/common/MapLibreMap.vue";
 import NearbyList from "@/components/common/NearbyList.vue";
 import CommuneSearch from "@/components/common/CommuneSearch.vue";
 import AttributionConfirmSheet from "@/components/common/AttributionConfirmSheet.vue";
-import ReferentialService from '@/services/ReferentialService';
+import ReferentialService, { AnglerPosition } from '@/services/ReferentialService';
+import GeolocationService from '@/services/GeolocationService';
 import OfflineAreasService from '@/services/OfflineAreasService';
 import NetworkStatusService from '@/services/NetworkStatusService';
 import Helpers from '@/services/Helpers';
@@ -150,6 +151,9 @@ export default class LakeSelection extends Vue {
   @Prop() favoriteLakes: Lake[];
   @Prop({default : ""}) error: string;
   @Prop({default : false}) allowMultipleSelection: boolean;
+  // Position connue du pêcheur (ex. début de la sortie), qui situe un cours
+  // d'eau dans la commune où il pêche (#371).
+  @Prop({default : null}) anglerPosition: AnglerPosition | null;
 
   displayMap: boolean = false;
   displayNearby: boolean = false;
@@ -210,6 +214,9 @@ export default class LakeSelection extends Vue {
         this.search = this.selectedLakes[0].name;
         this.selectedLabel = this.selectedLakes[0].name;
         this.selectedCommuneLabel = this.formatCommune(this.selectedLakes[0]);
+        if (!this.selectedCommuneLabel) {
+          this.resolveCommuneLabel(this.selectedLakes[0], this.communeSeq);
+        }
       }
   }
 
@@ -263,7 +270,7 @@ export default class LakeSelection extends Vue {
     }
     this.searchTimer = setTimeout(() => {
       const seq = ++this.searchSeq;
-      ReferentialService.searchWaterEntities(term.trim())
+      ReferentialService.searchWaterEntities(term.trim(), this.knownPosition())
         .then((results) => {
           if (seq === this.searchSeq) {
             this.suggestedLakes = results;
@@ -305,14 +312,7 @@ export default class LakeSelection extends Vue {
       // objets du référentiel ne portent pas la commune → on la résout par id
       // (#15). Garde anti-obsolescence : une sélection plus récente l'emporte.
       if (!this.selectedCommuneLabel && selected && selected.id) {
-        ReferentialService.getWaterEntityCommune(selected.id).then((res) => {
-          if (seq === this.communeSeq && res) {
-            const label = this.formatCommune(res);
-            if (label) {
-              this.selectedCommuneLabel = label;
-            }
-          }
-        });
+        this.resolveCommuneLabel(selected, seq);
       }
     } else {
       this.clearSelection()
@@ -339,10 +339,36 @@ export default class LakeSelection extends Vue {
     return this.suggestionLabels.get(lake.id) || lake.name;
   }
 
-  // « 74000 Annecy » (CP + commune), le cas échéant (#6/#15). Champs portés par
-  // les résultats de recherche serveur ; absents des entités du référentiel complet.
+  // Garde anti-obsolescence : une sélection plus récente que `seq` l'emporte.
+  private resolveCommuneLabel(selected: Lake, seq: number) {
+    ReferentialService.getWaterEntityCommune(selected.id, this.knownPosition()).then((res) => {
+      if (seq === this.communeSeq && res) {
+        const label = this.formatCommune(res);
+        if (label) {
+          this.selectedCommuneLabel = label;
+        }
+      }
+    });
+  }
+
+  // Pin posé sur la carte, sinon position fournie par le parent, sinon
+  // dernière géolocalisation reçue (#371).
+  private knownPosition(): AnglerPosition | null {
+    if (this.pendingPin) {
+      return this.pendingPin;
+    }
+    if (this.anglerPosition) {
+      return this.anglerPosition;
+    }
+    const latest = GeolocationService.latestPosition;
+    return latest ? { lat: latest.coords.latitude, lng: latest.coords.longitude } : null;
+  }
+
+  // « 74000 Annecy » (CP + commune), le cas échéant (#6/#15), ou les
+  // départements d'un cours d'eau sans commune (#371). Champs portés par les
+  // résultats de recherche serveur ; absents des entités du référentiel complet.
   formatCommune(lake: any): string {
-    return [lake && lake.codePostal, lake && lake.commune].filter(Boolean).join(" ");
+    return Helpers.formatWaterEntityPlace(lake);
   }
 
   toggleLake(lake: Lake) {

@@ -27,8 +27,8 @@ INTRO_MARKDOWN = """\
 ## CPUE : captures par unité d'effort
 
 **CPUE = poissons capturés / heures de pêche**, calculée sur les sorties \
-dont la durée est connue et comprise entre 0 et 24 h. Les sorties sans \
-capture comptent : elles font baisser la CPUE.
+dont la durée de pêche effective (pauses déduites) est connue et comprise \
+entre 0 et 24 h. Les sorties sans capture comptent : elles font baisser la CPUE.
 
 Avec un filtre **Espèce**, la CPUE rapporte les poissons de cette espèce \
 aux heures de **toutes** les sorties, y compris celles où elle n'a pas été \
@@ -58,7 +58,7 @@ BUNDLE = DashboardBundle(
         ("department", "TEXT", False, "Département"),
         ("department_code", "TEXT", False, "Code ISO du département"),
         ("species", "TEXT", False, "Espèce"),
-        ("fishing_hours", "NUMERIC", False, "Durée de la sortie (h)"),
+        ("fishing_hours", "NUMERIC", False, "Heures de pêche effectives (h)"),
         ("individuals", "BIGINT", False, "Poissons capturés"),
         ("target_fishing_hours", "NUMERIC", False, "Heures de pêche ciblant l'espèce"),
     ],

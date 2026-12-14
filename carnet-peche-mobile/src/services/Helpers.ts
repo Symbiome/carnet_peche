@@ -119,6 +119,23 @@ export default class Helpers {
     return labels;
   }
 
+  // Lieu affiché sous le nom d'une entité hydro : « 01160 Varambon » (CP +
+  // commune, #6/#15) ; à défaut, pour un cours d'eau traversant plusieurs
+  // communes, ses départements (« Départements 01, 39 », #371).
+  static formatWaterEntityPlace(
+    place?: { kind?: string; commune?: string; codePostal?: string; departments?: string[] } | null
+  ): string {
+    if (!place) {
+      return "";
+    }
+    const commune = [place.codePostal, place.commune].filter(Boolean).join(" ");
+    if (commune || place.kind !== "FLOWING" || !place.departments || !place.departments.length) {
+      return commune;
+    }
+    const prefix = place.departments.length > 1 ? "Départements" : "Département";
+    return `${prefix} ${place.departments.join(", ")}`;
+  }
+
   private static homonymLabel(
     entity: { id: string; name: string; department?: string; commune?: string },
     homonyms: { id: string; department?: string }[]

@@ -43,6 +43,9 @@ public interface TripLight {
 
     long durationInSeconds();
 
+    /** Durée de pêche effective (#381) : durée de la sortie moins ses pauses. */
+    long fishingDurationInSeconds();
+
     int catchsCount();
 
     boolean modifiable();

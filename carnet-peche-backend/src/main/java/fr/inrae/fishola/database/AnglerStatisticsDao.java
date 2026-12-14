@@ -48,7 +48,9 @@ import java.util.stream.Collectors;
 @Singleton
 public class AnglerStatisticsDao extends AbstractCarnetDao {
 
-    private static final String HOURS = "GREATEST(EXTRACT(EPOCH FROM (t.end_timestamp - t.begin_timestamp)) / 3600.0, 0)";
+    /** Heures de pêche effectives d'une sortie : sa durée moins ses pauses (#381). */
+    private static final String HOURS = "GREATEST((EXTRACT(EPOCH FROM (t.end_timestamp - t.begin_timestamp))"
+            + " - t.pause_minutes * 60) / 3600.0, 0)";
 
     // Statistiques publiques (#87) : comptes exclus des exports ignorés, prise
     // PROBABLE / UNCERTAIN seulement une fois validée par un opérateur.

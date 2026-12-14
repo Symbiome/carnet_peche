@@ -99,7 +99,8 @@ export default class MyTripItem extends Vue {
         + `au ${Helpers.formatToLongDate(TripDates.parseIsoDate(endDate))}`;
     }
 
-    this.duration = Helpers.formatSecondsDuration(this.trip.durationInSeconds);
+    // Durée de pêche effective (#381) ; absente des sorties mises en cache avant #381.
+    this.duration = Helpers.formatSecondsDuration(this.trip.fishingDurationInSeconds ?? this.trip.durationInSeconds);
   }
 
   lakesIndexLoaded(lakes: Map<string, Lake>) {

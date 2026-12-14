@@ -26,8 +26,15 @@
       <div class="pane">
         <h1 class="hide-on-desktop">
           {{ duration }}
-          <Running v-if="liveRunning" />
+          <Running v-if="liveRunning && !paused" />
         </h1>
+        <div v-if="liveRunning || pauseLabel" class="edit-trip-catchs-pause hide-on-desktop">
+          <span v-if="pauseLabel" class="edit-trip-catchs-pause-label">{{ pauseLabel }}</span>
+          <template v-if="liveRunning">
+            <button v-if="paused" v-on:click="resume">Reprendre la pêche</button>
+            <button v-else v-on:click="pause">Mettre en pause</button>
+          </template>
+        </div>
         <h1 class="hide-on-mobile no-margin-pane">
           <BackButton back-event="backButtonClicked" v-on:backButtonClicked="editSpecies" />
           {{ trip.name }}
@@ -43,6 +50,11 @@
               <i class="icon-plus" />
               Ajouter une capture
             </button>
+          </div>
+          <div v-if="liveRunning" class="edit-trip-catchs-pause hide-on-mobile">
+            <span v-if="pauseLabel" class="edit-trip-catchs-pause-label">{{ pauseLabel }}</span>
+            <button v-if="paused" v-on:click="resume">Reprendre la pêche</button>
+            <button v-else v-on:click="pause">Mettre en pause</button>
           </div>
 
           <div class="buttons-bar hide-on-mobile">
@@ -102,6 +114,8 @@ export default class TripCatchsView extends Vue {
 
   duration?: string = "";
   liveRunning: boolean = false;
+  paused: boolean = false;
+  pauseLabel: string = "";
 
   ready: boolean = false;
 
@@ -139,15 +153,27 @@ export default class TripCatchsView extends Vue {
     });
   }
 
+  /**
+   * Durée de pêche effective (#381), pauses déduites ; sur les dates (#237) : une sortie en
+   * direct peut durer plusieurs jours.
+   */
   computeDuration() {
     if (this.trip! && this.trip!.startedAt) {
-      // Sur les dates (#237) : une sortie en direct peut durer plusieurs jours.
-      if (this.id == Constants.RUNNING_ID) {
-        this.duration = TripDates.formatDuration({ date: this.trip!.date, startedAt: this.trip!.startedAt });
-      } else {
-        this.duration = TripDates.formatDuration(this.trip!);
-      }
+      const period = this.id == Constants.RUNNING_ID
+        ? { date: this.trip!.date, startedAt: this.trip!.startedAt, pauses: this.trip!.pauses }
+        : this.trip!;
+      this.duration = TripDates.formatFishingDuration(period);
+      this.paused = TripDates.isPaused(period);
+      this.pauseLabel = TripDates.pauseLabel(period);
     }
+  }
+
+  pause() {
+    TripsService.pauseTrip(this.trip!).then(this.computeDuration);
+  }
+
+  resume() {
+    return TripsService.resumeTrip(this.trip!).then(this.computeDuration);
   }
 
   finish() {
@@ -176,7 +202,18 @@ export default class TripCatchsView extends Vue {
     RouterUtils.pushRouteNoDuplicate(this.$router, "/trips");
   }
 
+  /** Une capture ne peut pas être saisie pendant une pause (#381) : on propose de reprendre. */
   newCatch() {
+    if (this.liveRunning && this.paused) {
+      Helpers.confirm("La sortie est en pause. Reprendre la pêche pour saisir la capture ?",
+        "Sortie en pause", "Annuler", "Reprendre")
+        .then(() => this.resume().then(this.goToNewCatch));
+      return;
+    }
+    this.goToNewCatch();
+  }
+
+  goToNewCatch() {
     RouterUtils.pushRouteNoDuplicate(this.$router, {
       name: "catch",
       params: { tripId: this.id, catchId: Constants.NEW_CATCH_ID },
@@ -223,6 +260,33 @@ export default class TripCatchsView extends Vue {
         @media (max-height: 610px) {
           height: calc(100vw - 100px);
         }
+      }
+    }
+
+    .edit-trip-catchs-pause {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: @margin-x-small;
+      margin-top: calc(-1 * @vertical-margin-medium);
+      margin-bottom: @vertical-margin-medium;
+
+      .edit-trip-catchs-pause-label {
+        color: @gunmetal;
+        font-style: italic;
+      }
+
+      button {
+        height: 36px;
+        font-weight: bold;
+        font-size: @fontsize-button;
+        color: @pelorous;
+        background-color: @white;
+        border: 1px solid @pelorous;
+        border-radius: 22px;
+        padding-left: @margin-medium;
+        padding-right: @margin-medium;
       }
     }
 

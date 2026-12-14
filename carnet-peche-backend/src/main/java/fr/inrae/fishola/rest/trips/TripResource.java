@@ -148,6 +148,7 @@ public class TripResource extends AbstractCarnetResource {
         LocalDateTime beginTimestamp = trip.getBeginTimestamp();
         LocalDateTime endTimestamp = trip.getEndTimestamp();
         long durationInSeconds = Duration.between(beginTimestamp, endTimestamp).toSeconds();
+        long fishingDurationInSeconds = Math.max(0, durationInSeconds - pauseSeconds(trip));
 
         ImmutableTripLight.Builder builder = ImmutableTripLight.builder()
                 .catchsCount(catchsCount)
@@ -156,13 +157,18 @@ public class TripResource extends AbstractCarnetResource {
                 .id(tripId)
                 .waterEntityId(trip.getWaterEntityId())
                 .name(trip.getName())
-                .durationInSeconds(durationInSeconds);
+                .durationInSeconds(durationInSeconds)
+                .fishingDurationInSeconds(fishingDurationInSeconds);
 
         boolean stillModifiable = isStillModifiable(trip);
         builder.modifiable(stillModifiable);
 
         TripLight result = builder.build();
         return result;
+    }
+
+    private static long pauseSeconds(Trip trip) {
+        return trip.getPauseMinutes() == null ? 0 : trip.getPauseMinutes() * 60L;
     }
 
     protected boolean isStillModifiable(Trip trip, LocalDateTime now) {
@@ -226,6 +232,7 @@ public class TripResource extends AbstractCarnetResource {
         LocalDateTime endTimestamp = period.end();
         entity.setBeginTimestamp(beginTimestamp);
         entity.setEndTimestamp(endTimestamp);
+        entity.setPauseMinutes(period.pauseMinutes());
         entity.setWaterEntityId(trip.waterEntityId);
         entity.setName(trip.name);
         entity.setType(trip.type);
@@ -245,6 +252,7 @@ public class TripResource extends AbstractCarnetResource {
                 ? toWktPoint(trip.endLongitude.get(), trip.endLatitude.get()) : null;
 
         UUID tripId = tripsDao.create(entity);
+        tripsDao.setPauses(tripId, period.pauses());
         if (beginWkt != null || endWkt != null) {
             tripsDao.updatePositions(tripId, beginWkt, endWkt);
         }
@@ -285,7 +293,7 @@ public class TripResource extends AbstractCarnetResource {
                 log.tracef("Détails de la capture : %s", aCatch);
             }
 
-            UUID catchId = createCatch(trip.waterEntityId, tripId, aCatch, beginTimestamp, endTimestamp);
+            UUID catchId = createCatch(trip.waterEntityId, tripId, aCatch, period);
             replacements.put(aCatch.id, catchId);
             if (log.isDebugEnabled()) {
                 log.debugf("Capture créée : %s -> %s", aCatch.id, catchId);
@@ -348,11 +356,11 @@ public class TripResource extends AbstractCarnetResource {
         }
         AccessDeniedException.check(stillModifiable, "Il n'est plus possible de modifier la sortie");
 
+        keepStoredPausesForLegacyClients(existingTrip, trip);
         TripPeriod period = toValidTripPeriod(trip);
-        LocalDateTime beginTimestamp = period.begin();
-        LocalDateTime endTimestamp = period.end();
-        existingTrip.setBeginTimestamp(beginTimestamp);
-        existingTrip.setEndTimestamp(endTimestamp);
+        existingTrip.setBeginTimestamp(period.begin());
+        existingTrip.setEndTimestamp(period.end());
+        existingTrip.setPauseMinutes(period.pauseMinutes());
         existingTrip.setWaterEntityId(trip.waterEntityId);
         existingTrip.setName(trip.name);
         existingTrip.setType(trip.type);
@@ -362,6 +370,7 @@ public class TripResource extends AbstractCarnetResource {
         existingTrip.setWeatherId(trip.weatherId.orElse(null));
 
         tripsDao.updateTrip(existingTrip);
+        tripsDao.setPauses(tripId, period.pauses());
 
         updatePositionsAndHydroAttribution(tripId, existingTrip, trip);
         // L'entité rattachée a pu changer : on ré-estampille le département (#159)
@@ -388,7 +397,7 @@ public class TripResource extends AbstractCarnetResource {
         Set<UUID> updatedCatchsIds = new LinkedHashSet<>();
         Collection<CatchBean> incomingCatchBeans = CollectionUtils.emptyIfNull(trip.catchs);
         updateAndCreateFromIncomingCatchBeans(tripId, trip, incomingCatchBeans, existingCatchsIndex, updatedCatchsIds,
-                replacements, beginTimestamp, endTimestamp);
+                replacements, period);
 
         Sets.SetView<UUID> toDeleteCatchsIds = Sets.difference(existingCatchsIndex.keySet(), updatedCatchsIds);
         toDeleteCatchsIds.forEach(catchId -> {
@@ -449,7 +458,22 @@ public class TripResource extends AbstractCarnetResource {
         }
     }
 
-    private void updateAndCreateFromIncomingCatchBeans(UUID tripId, TripBean trip, Collection<CatchBean> incomingCatchBeans, ImmutableMap<UUID, Catch> existingCatchsIndex, Set<UUID> updatedCatchsIds, Map<String, UUID> replacements, LocalDateTime tripBeginTimestamp, LocalDateTime tripEndTimestamp) {
+    /**
+     * Pauses d'une sortie mise à jour par une appli antérieure à #381, qui n'envoie ni
+     * pauses ni durée de pause : celles déjà enregistrées sont conservées.
+     *
+     * @param existingTrip sortie avant la mise à jour
+     * @param trip         sortie reçue, complétée des pauses enregistrées
+     */
+    private void keepStoredPausesForLegacyClients(Trip existingTrip, TripBean trip) {
+        if (trip.pauses.isPresent() || trip.pauseMinutes.isPresent()) {
+            return;
+        }
+        trip.pauses = Optional.of(toPauseBeans(tripsDao.getPauses(existingTrip.getId())));
+        trip.pauseMinutes = Optional.ofNullable(existingTrip.getPauseMinutes());
+    }
+
+    private void updateAndCreateFromIncomingCatchBeans(UUID tripId, TripBean trip, Collection<CatchBean> incomingCatchBeans, ImmutableMap<UUID, Catch> existingCatchsIndex, Set<UUID> updatedCatchsIds, Map<String, UUID> replacements, TripPeriod period) {
         for (CatchBean aCatch : incomingCatchBeans) {
 
             if (log.isTraceEnabled()) {
@@ -459,13 +483,13 @@ public class TripResource extends AbstractCarnetResource {
             Optional<UUID> parsedCatchId = tryToParseUUID(aCatch.id);
             if (parsedCatchId.isPresent() && existingCatchsIndex.containsKey(parsedCatchId.get())) {
                 Catch existingCatch = existingCatchsIndex.get(parsedCatchId.get());
-                updateCatch(trip.waterEntityId, existingCatch, aCatch, tripBeginTimestamp, tripEndTimestamp);
+                updateCatch(trip.waterEntityId, existingCatch, aCatch, period);
                 updatedCatchsIds.add(parsedCatchId.get());
                 if (log.isDebugEnabled()) {
                     log.debugf("Capture mise à jour : %s", parsedCatchId.get());
                 }
             } else {
-                UUID catchId = createCatch(trip.waterEntityId, tripId, aCatch, tripBeginTimestamp, tripEndTimestamp);
+                UUID catchId = createCatch(trip.waterEntityId, tripId, aCatch, period);
                 replacements.put(aCatch.id, catchId);
                 if (log.isDebugEnabled()) {
                     log.debugf("Capture créée : %s -> %s", aCatch.id, catchId);
@@ -519,12 +543,11 @@ public class TripResource extends AbstractCarnetResource {
         }
     }
 
-    protected UUID createCatch(UUID waterEntityId, UUID tripId, CatchBean aCatch,
-                               LocalDateTime tripBeginTimestamp, LocalDateTime tripEndTimestamp) {
+    protected UUID createCatch(UUID waterEntityId, UUID tripId, CatchBean aCatch, TripPeriod period) {
         Catch catchPojo = new Catch();
         catchPojo.setTripId(tripId);
         catchPojo.setCreatedOn(LocalDateTime.now());
-        catchPojo.setCatchTimestamp(resolveCatchTimestamp(aCatch, tripBeginTimestamp, tripEndTimestamp));
+        catchPojo.setCatchTimestamp(resolveCatchTimestamp(aCatch, period));
         UUID speciesId = checkSpeciesOrCreateIfNecessary(aCatch.speciesId, aCatch.otherSpecies);
         catchPojo.setSpeciesId(speciesId);
         catchPojo.setTechniqueId(aCatch.techniqueId);
@@ -558,10 +581,9 @@ public class TripResource extends AbstractCarnetResource {
         return catchId;
     }
 
-    protected void updateCatch(UUID waterEntityId, Catch existingCatch, CatchBean aCatch,
-                               LocalDateTime tripBeginTimestamp, LocalDateTime tripEndTimestamp) {
+    protected void updateCatch(UUID waterEntityId, Catch existingCatch, CatchBean aCatch, TripPeriod period) {
 
-        existingCatch.setCatchTimestamp(resolveCatchTimestamp(aCatch, tripBeginTimestamp, tripEndTimestamp));
+        existingCatch.setCatchTimestamp(resolveCatchTimestamp(aCatch, period));
         UUID speciesId = checkSpeciesOrCreateIfNecessary(aCatch.speciesId, aCatch.otherSpecies);
         existingCatch.setSpeciesId(speciesId);
         existingCatch.setTechniqueId(aCatch.techniqueId);
@@ -839,8 +861,16 @@ public class TripResource extends AbstractCarnetResource {
         return "POINT(" + longitude + " " + latitude + ")";
     }
 
-    /** Début et fin d'une sortie reçue d'un client. */
-    protected record TripPeriod(LocalDateTime begin, LocalDateTime end) {}
+    /**
+     * Début, fin et pauses (#381) d'une sortie reçue d'un client.
+     *
+     * @param begin        début de la sortie
+     * @param end          fin de la sortie
+     * @param pauses       pauses horodatées, triées par début
+     * @param pauseMinutes durée totale des pauses, en minutes
+     */
+    protected record TripPeriod(LocalDateTime begin, LocalDateTime end, List<TripTimestamps.Pause> pauses,
+                                int pauseMinutes) {}
 
     /**
      * Début et fin de la sortie reçue (#237), après validation de ses dates et de celles de
@@ -852,9 +882,14 @@ public class TripResource extends AbstractCarnetResource {
      * un jour : une sortie en direct finie juste après minuit sur l'appareil peut arriver
      * sur un serveur dont le fuseau est encore la veille.
      *
+     * <p>Les pauses horodatées (sortie en direct, #381) doivent tomber dans la sortie et
+     * fixent la durée totale des pauses ; sans elles, la durée de pause saisie après coup
+     * doit laisser un temps de pêche. Aucune capture ne peut tomber pendant une pause.
+     *
      * @param trip sortie reçue
-     * @return le début et la fin de la sortie
-     * @throws IllegalArgumentException (400) si une date de la sortie ou d'une capture est invalide
+     * @return le début, la fin et les pauses de la sortie
+     * @throws IllegalArgumentException (400) si une date de la sortie, d'une pause ou d'une
+     *                                  capture est invalide
      */
     protected static TripPeriod toValidTripPeriod(TripBean trip) {
         LocalTime beginTime = LocalTime.parse(trip.startedAt);
@@ -867,27 +902,59 @@ public class TripResource extends AbstractCarnetResource {
             Preconditions.checkArgument(!trip.date.isAfter(latestAllowedDay)
                     && !trip.endDate.get().isAfter(latestAllowedDay), TripTimestamps.DATE_IN_FUTURE);
         }
-        CollectionUtils.emptyIfNull(trip.catchs).forEach(aCatch -> resolveCatchTimestamp(aCatch, begin, end));
-        return new TripPeriod(begin, end);
+        TripPeriod period = withPauses(trip, begin, end);
+        CollectionUtils.emptyIfNull(trip.catchs).forEach(aCatch -> resolveCatchTimestamp(aCatch, period));
+        return period;
+    }
+
+    private static TripPeriod withPauses(TripBean trip, LocalDateTime begin, LocalDateTime end) {
+        List<TripTimestamps.Pause> pauses = TripTimestamps.validPauses(
+                CollectionUtils.emptyIfNull(trip.pauses.orElse(null)), begin, end);
+        if (!pauses.isEmpty()) {
+            return new TripPeriod(begin, end, pauses, TripTimestamps.pauseMinutes(pauses));
+        }
+        int pauseMinutes = trip.pauseMinutes.orElse(0);
+        if (pauseMinutes != 0) {
+            TripTimestamps.checkPauseMinutes(pauseMinutes, begin, end);
+        }
+        return new TripPeriod(begin, end, pauses, pauseMinutes);
     }
 
     /**
      * Horodatage d'une capture (cf. {@link TripTimestamps#catchTimestamp}).
      *
      * @param aCatch capture reçue
-     * @param tripBeginTimestamp début de la sortie
-     * @param tripEndTimestamp fin de la sortie
+     * @param period début, fin et pauses de la sortie
      * @return l'horodatage de la capture, {@code null} si elle n'a pas d'heure
-     * @throws IllegalArgumentException (400) si la capture ne tombe pas dans la sortie
+     * @throws IllegalArgumentException (400) si la capture ne tombe pas dans la sortie ou
+     *                                  tombe pendant une pause (#381)
      */
-    private static LocalDateTime resolveCatchTimestamp(CatchBean aCatch, LocalDateTime tripBeginTimestamp,
-                                                       LocalDateTime tripEndTimestamp) {
+    private static LocalDateTime resolveCatchTimestamp(CatchBean aCatch, TripPeriod period) {
         if (aCatch.caughtAt.isEmpty()) {
             return null;
         }
-        return TripTimestamps.catchTimestamp(aCatch.caughtOn.orElse(null), LocalTime.parse(aCatch.caughtAt.get()),
-                        tripBeginTimestamp, tripEndTimestamp)
+        LocalDateTime catchTimestamp = TripTimestamps.catchTimestamp(aCatch.caughtOn.orElse(null),
+                        LocalTime.parse(aCatch.caughtAt.get()), period.begin(), period.end())
                 .orElseThrow(() -> new IllegalArgumentException(TripTimestamps.CATCH_OUT_OF_TRIP));
+        TripTimestamps.pauseContaining(catchTimestamp, period.pauses()).ifPresent(pause -> {
+            throw new IllegalArgumentException(TripTimestamps.catchDuringPauseMessage(pause));
+        });
+        return catchTimestamp;
+    }
+
+    /**
+     * Pauses au format de l'API (#381).
+     *
+     * @param pauses pauses enregistrées
+     * @return les pauses, début et fin en date et heure locales ISO 8601
+     */
+    private static List<TripPauseBean> toPauseBeans(List<TripTimestamps.Pause> pauses) {
+        return pauses.stream().map(pause -> {
+            TripPauseBean bean = new TripPauseBean();
+            bean.begin = pause.begin().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            bean.end = pause.end().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            return bean;
+        }).toList();
     }
 
     public static CatchBean toCatchBean(Catch aCatch,
@@ -950,6 +1017,8 @@ public class TripResource extends AbstractCarnetResource {
         result.startedAt = entity.getBeginTimestamp().toLocalTime().format(DateTimeFormatter.ofPattern(HOURS_AND_MINUTES));
         result.endDate = Optional.of(entity.getEndTimestamp().toLocalDate());
         result.finishedAt = entity.getEndTimestamp().toLocalTime().format(DateTimeFormatter.ofPattern(HOURS_AND_MINUTES));
+        result.pauses = Optional.of(toPauseBeans(tripsDao.getPauses(tripId)));
+        result.pauseMinutes = Optional.ofNullable(entity.getPauseMinutes());
         result.weatherId = Optional.ofNullable(entity.getWeatherId());
 
         result.speciesIds = tripsDao.getTripSpecies(tripId);

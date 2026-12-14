@@ -1,6 +1,7 @@
 -- Jeu de données Superset « cpue_departement_sortie_espece » du tableau de bord
 -- CPUE par département. Mêmes règles que cpue_sortie_espece.sql : une ligne par
--- sortie à l'effort exploitable (durée connue, 0-24 h) et par espèce capturée
+-- sortie à l'effort exploitable (heures de pêche effectives, pauses déduites,
+-- connues et entre 0 et 24 h) et par espèce capturée
 -- au moins une fois dans le data warehouse, 0 poisson si l'espèce n'a pas été
 -- prise lors de la sortie ; les métriques divisent les heures par
 -- COUNT(DISTINCT species) pour ne compter chaque sortie qu'une fois.
@@ -17,7 +18,7 @@
 -- carte).
 with trip as (
     select
-        event_id as trip_event_id,
+        e.event_id as trip_event_id,
         year,
         make_date(year, month, 1) as month,
         coalesce(county, 'Non renseigné') as department,
@@ -28,12 +29,10 @@ with trip as (
             when habitat like 'FLOWING%' then 'Cours d''eau'
             else 'Non renseigné'
         end as water_body_type,
-        extract(epoch from (
-            nullif(split_part(event_date, '/', 2), '')::timestamptz
-            - split_part(event_date, '/', 1)::timestamptz
-        )) / 3600.0 as fishing_hours
-    from dwh.event
-    where event_type = 'SiteVisit'
+        s.event_duration_value as fishing_hours
+    from dwh.event as e
+    left join dwh.survey as s on s.event_id = e.event_id
+    where e.event_type = 'SiteVisit'
 ),
 
 usable_trip as (

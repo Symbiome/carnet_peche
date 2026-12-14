@@ -22,6 +22,7 @@ select
     t.session_code,
     t.begin_timestamp,
     t.end_timestamp,
+    t.pause_minutes,
     t.rod_count,
     t.all_species,
     t.expected_species_id,

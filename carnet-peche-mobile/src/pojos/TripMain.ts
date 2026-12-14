@@ -18,6 +18,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * #L%
  */
+import { TripPauseFields } from "@/services/TripDates";
 
 export default interface TripMain {
 
@@ -28,6 +29,8 @@ export default interface TripMain {
     startedAt: string;
     endDate?: string; // AAAA-MM-JJ (#237)
     finishedAt?: string;
+    pauses?: TripPauseFields[]; // Pauses en direct (#381)
+    pauseMinutes?: number; // Durée de pause saisie après coup (#381)
     catchs: any[];
     modifiableUntil?: Date;
 

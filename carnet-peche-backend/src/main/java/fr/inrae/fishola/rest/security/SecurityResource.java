@@ -24,6 +24,7 @@ package fr.inrae.fishola.rest.security;
 import com.auth0.jwt.exceptions.JWTDecodeException;
 import com.google.common.base.Preconditions;
 import fr.inrae.fishola.database.TripsDao;
+import fr.inrae.fishola.entities.tables.pojos.FisholaAdmin;
 import fr.inrae.fishola.entities.tables.pojos.FisholaUser;
 import fr.inrae.fishola.exceptions.CarnetTechnicalException;
 import fr.inrae.fishola.exceptions.NotAuthenticatedException;
@@ -31,11 +32,13 @@ import fr.inrae.fishola.exceptions.NotFoundException;
 import fr.inrae.fishola.mails.CarnetMail;
 import fr.inrae.fishola.mails.ImmutableCarnetMail;
 import fr.inrae.fishola.rest.UserIdAndRenewal;
+import fr.inrae.fishola.rest.audit.Audited;
 import fr.inrae.fishola.rest.department.Departments;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -83,6 +86,9 @@ public class SecurityResource extends AbstractSecurityCarnetResource {
 
     @Inject
     protected RegistrationPolicy registrationPolicy;
+
+    @Inject
+    protected AccountInvitationService invitationService;
 
     /**
      * Indique à l'app pêcheur si l'inscription libre est ouverte (#192).
@@ -684,6 +690,87 @@ public class SecurityResource extends AbstractSecurityCarnetResource {
                 .map(this::toUserProfileForAdmin)
                 .toList();
         return result;
+    }
+
+    /**
+     * Crée un compte pêcheur depuis le back-office (#376) ; le titulaire reçoit un
+     * e-mail pour définir son mot de passe. Un administrateur départemental ne crée que
+     * des pêcheurs dont le code postal est dans son périmètre, ce qui les fait
+     * apparaître dans sa liste.
+     *
+     * @param bean    e-mail, prénom, nom et code postal du pêcheur
+     * @param request requête courante, pour le lien de l'e-mail
+     * @return 200, 400 avec les erreurs par champ, 403 hors périmètre
+     */
+    @POST
+    @Path("/users")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Audited(value = "user.create", entityType = "fishola_user")
+    public Response createUser(CreateAnglerBean bean, @Context HttpServletRequest request) {
+        FisholaAdmin currentAdmin = checkCanManageAccounts();
+        if (bean == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+        boolean national = Boolean.TRUE.equals(currentAdmin.getIsNationalAdmin());
+        String email = StringUtils.trimToEmpty(bean.email).toLowerCase();
+        String firstName = StringUtils.trimToEmpty(bean.firstName);
+        String postalCode = StringUtils.trimToNull(bean.postalCode);
+        Map<String, String> errors = anglerCreationErrors(email, firstName, postalCode, national);
+        if (!errors.isEmpty()) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(errors).build();
+        }
+        if (!national && Departments.fromPostalCode(postalCode)
+                .filter(getAllowedAdminDepartments()::contains).isEmpty()) {
+            throw new ForbiddenException("Ce code postal est hors de votre périmètre");
+        }
+        String lastName = StringUtils.trimToNull(bean.lastName);
+        String pendingPassword = invitationService.newPendingPasswordHash();
+        usersDao.create(firstName, lastName, usersDao.uniquePseudo(firstName, lastName), email,
+                pendingPassword, false, postalCode, null);
+        invitationService.sendInvitation(request, email, AccountInvitationService.InvitedAccount.ANGLER,
+                pendingPassword, firstName);
+        return Response.ok().build();
+    }
+
+    private Map<String, String> anglerCreationErrors(String email, String firstName, String postalCode,
+                                                     boolean national) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (email.isEmpty()) {
+            errors.put(CLAIM_EMAIL, "L'e-mail est obligatoire");
+        } else if (!isEmailInValidFormat(email)) {
+            errors.put(CLAIM_EMAIL, "Le format n'est pas correct");
+        } else if (usersDao.findByEmail(email).isPresent()) {
+            errors.put(CLAIM_EMAIL, "E-mail déjà utilisé");
+        }
+        if (firstName.isEmpty()) {
+            errors.put(CLAIM_FIRST_NAME, "Le prénom est obligatoire");
+        }
+        if (postalCode == null && !national) {
+            errors.put(CLAIM_POSTAL_CODE, "Le code postal est obligatoire : il rattache le pêcheur à votre périmètre");
+        } else if (postalCode != null && !POSTAL_CODE_PATTERN.matcher(postalCode).matches()) {
+            errors.put(CLAIM_POSTAL_CODE, "Le code postal doit comporter 5 chiffres");
+        }
+        return errors;
+    }
+
+    /**
+     * Le titulaire d'un compte créé pour lui définit son mot de passe depuis le lien
+     * reçu par e-mail (#376). Public : le jeton du lien fait foi.
+     *
+     * @param bean jeton du lien et mot de passe choisi
+     * @return 204, ou 400 avec le message à afficher
+     */
+    @POST
+    @Path("/define-password")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Audited(value = "account.password.define", entityType = "account")
+    public Response definePassword(DefinePasswordBean bean) {
+        Optional<String> error = bean == null
+                ? Optional.of(AccountInvitationService.INVALID_LINK)
+                : invitationService.definePassword(bean.token, bean.password);
+        return error
+                .map(message -> Response.status(Response.Status.BAD_REQUEST).entity(Map.of("password", message)).build())
+                .orElseGet(() -> Response.noContent().build());
     }
 
     @PUT

@@ -26,7 +26,11 @@
     <div class="running-overlay-bar">
       <div class="left">
         {{ label }}
-        <Running v-if="live" :negative="true" />
+        <Running v-if="live && !paused" :negative="true" />
+      </div>
+      <div v-if="live" class="middle" v-on:click="togglePause">
+        <template v-if="paused">Reprendre</template>
+        <template v-else>Pause</template>
       </div>
       <div class="right" v-on:click="finish">
         Fin <i class="icon icon-stop" />
@@ -59,6 +63,7 @@ export default class RunningOverlay extends Vue {
   trip?: TripMain;
   interval?: number;
   live: boolean = true;
+  paused: boolean = false;
 
   mounted() {
     TripsService.getRunningTrip().then(this.tripLoaded);
@@ -81,8 +86,17 @@ export default class RunningOverlay extends Vue {
     }
   }
 
+  /** Durée de pêche effective (#381) : elle ne court pas pendant une pause. */
   computeDuration() {
-    this.label = TripDates.formatDuration({ date: this.trip!.date, startedAt: this.startedAt });
+    const period = { date: this.trip!.date, startedAt: this.startedAt, pauses: this.trip!.pauses };
+    this.paused = TripDates.isPaused(period);
+    const duration = TripDates.formatFishingDuration(period);
+    this.label = this.paused ? `${duration} · en pause` : duration;
+  }
+
+  togglePause() {
+    const toggle = this.paused ? TripsService.resumeTrip(this.trip!) : TripsService.pauseTrip(this.trip!);
+    toggle.then(this.computeDuration);
   }
 
   goToRunningTrip() {
@@ -167,7 +181,13 @@ export default class RunningOverlay extends Vue {
     align-items: center;
     justify-content: space-between;
 
+    .middle {
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
     .right,
+    .middle,
     .left {
       height: fit-content;
       text-align: center;
