@@ -20,7 +20,7 @@
   -->
 <template>
   <div class="catches">
-    <h1>Sorties</h1>
+    <h1>Base de données</h1>
     <b-message type="is-info">
       Liste de toutes les sorties enregistrées sur Carnet de pêche, une ligne par
       prise et une ligne sans prise pour une sortie bredouille (hors sorties de
