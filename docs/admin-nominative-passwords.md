@@ -1,12 +1,12 @@
 # Runbook — Mots de passe admin nominatifs (#55)
 
-Procédure de migration des comptes **administrateurs nationaux** d'un mot de passe
+Procédure de migration des comptes **administrateurs généraux** d'un mot de passe
 **partagé** vers des mots de passe **nominatifs** (imputabilité RGPD), puis de retrait
 sûr du repli partagé.
 
 ## Contexte
 
-Historiquement, tous les admins nationaux s'authentifiaient avec un **unique mot de
+Historiquement, tous les admins généraux s'authentifiaient avec un **unique mot de
 passe partagé** (`fishola.admin-password` dans `application.properties`, `azerty` en
 `%dev`) → aucune imputabilité : impossible de savoir *qui* a agi, alors que le journal
 d'audit (`audit_log`) enregistre un `actor_id`.
@@ -23,7 +23,7 @@ Depuis #55 (PR #74), le backend :
 
 ## Étape 1 — Provisionner chaque compte national
 
-Pour **chaque** admin national, poser un mot de passe nominatif (l'« ancien » est le mot
+Pour **chaque** admin général, poser un mot de passe nominatif (l'« ancien » est le mot
 de passe partagé tant qu'aucun nominatif n'a été posé). Deux voies équivalentes :
 
 - **Back-office** : l'écran « Changer mon mot de passe »
@@ -41,7 +41,7 @@ curl -X PUT https://<host>/api/v1/admin/password \
 ## Étape 2 — Vérifier la couverture
 
 S'assurer que **tous** les comptes nationaux ont un mot de passe nominatif : dans les logs,
-plus aucun `warn` « Auth admin national via mot de passe PARTAGE (deprecie, #55) » lors des
+plus aucun `warn` « Auth admin général via mot de passe PARTAGE (deprecie, #55) » lors des
 connexions. Tant qu'il en reste, **ne pas** passer à l'étape 3.
 
 ## Étape 3 — Retirer le repli partagé

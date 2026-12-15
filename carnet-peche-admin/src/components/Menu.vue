@@ -214,7 +214,7 @@ const departments: Ref<{ code: string; name: string }[]> = ref([]);
 
 const roleLabel = computed(() => {
   const a = loggedAdmin.value as any;
-  if (a.isNationalAdmin) return "Administrateur national";
+  if (a.isNationalAdmin) return "Administrateur général";
   if (a.isOperator) return "Technicien";
   return "Administrateur régional";
 });

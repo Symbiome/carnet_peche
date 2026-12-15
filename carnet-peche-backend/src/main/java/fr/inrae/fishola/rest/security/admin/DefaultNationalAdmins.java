@@ -60,10 +60,10 @@ public class DefaultNationalAdmins {
             String email = StringUtils.trimToEmpty(StringUtils.substringBefore(entry, ":")).toLowerCase();
             String password = StringUtils.substringAfter(entry, ":");
             if (!AccountRules.isValidEmail(email) || AccountRules.passwordError(password).isPresent()) {
-                log.errorf("Administrateur national par défaut ignoré, e-mail ou mot de passe invalide : '%s'", email);
+                log.errorf("Administrateur général par défaut ignoré, e-mail ou mot de passe invalide : '%s'", email);
             } else if (adminDao.findByEmail(email).isEmpty()) {
                 adminDao.create(email, adminDao.hashPassword(password), true, true, false, new String[0]);
-                log.infof("Administrateur national par défaut créé : %s", email);
+                log.infof("Administrateur général par défaut créé : %s", email);
                 created.add(email);
             }
         }

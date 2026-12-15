@@ -449,7 +449,7 @@ public class AdminResource extends AbstractSecurityCarnetResource {
         }
         FisholaAdmin target = findManageableAccount(currentAdmin, adminId);
         if (Boolean.TRUE.equals(target.getIsNationalAdmin())) {
-            throw new ForbiddenException("Le rôle d'un administrateur national ne se change pas depuis le back-office");
+            throw new ForbiddenException("Le rôle d'un administrateur général ne se change pas depuis le back-office");
         }
         adminDao.changeRole(adminId, ChangeRoleBean.OPERATOR.equals(role));
         return Response.noContent().build();
