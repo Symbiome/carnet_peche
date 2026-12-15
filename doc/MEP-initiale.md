@@ -46,8 +46,8 @@ fishola.jwt-secret | La clé utilisée pour les token JWT | -
 fishola.jwt-lifetime-hours | Durée (en heures) des tokens JWT | 24
 fishola.Jwt-renewal-hours | Durée (en heures) pendant laquelle les renouvellements de tokens JWT sont acceptés | 168
 fishola.password-hash-cost | Cout exponentiel de la génération du HASH pour les mot de passe (bcrypt). | 12
-fishola.trip-modifiable-mours | Durée (en heures) pendant laquelle les sorties sont modifiables | 168
-fishola.export-safe-hours | Durée (en heures) pendant laquelle les sorties ne sont pas inclues dans le CSV d'export | 168
+fishola.trip-modifiable-hours | Durée (en heures) pendant laquelle le pêcheur peut modifier une sortie (1 an) | 8760
+fishola.trip-deletable-hours | Durée (en heures) pendant laquelle le pêcheur peut supprimer une sortie (30 jours) ; au-delà, la suppression est refusée | 720
 fishola.backend-base-url | URL d'accès au backend | - 
 fishola.mail-from | Adresse apparaissant comme expéditeur des emails | fishola@codelutin.com
 fishola.smtp-host | Hôte d'accès au serveur SMTP | -

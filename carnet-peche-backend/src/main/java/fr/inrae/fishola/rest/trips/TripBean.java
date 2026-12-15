@@ -79,6 +79,7 @@ public class TripBean {
 
     // Calculés
     public Optional<LocalDateTime> modifiableUntil;
+    public Optional<LocalDateTime> deletableUntil;
 
 //    public void setSaveDelayMarker( {
 //        System.out.println(saveDelayMarker);
@@ -117,6 +118,7 @@ public class TripBean {
                 ", saveDelayMarker=" + saveDelayMarker +
                 ", runningDraftId=" + runningDraftId +
                 ", modifiableUntil=" + modifiableUntil +
+                ", deletableUntil=" + deletableUntil +
                 '}';
     }
 }

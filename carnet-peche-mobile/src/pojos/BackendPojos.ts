@@ -65,6 +65,7 @@ export interface TripBean {
     saveDelayMarker?: Date;
     runningDraftId?: string;
     modifiableUntil?: Date;
+    deletableUntil?: Date;
 }
 
 export interface TripLight {
@@ -77,6 +78,7 @@ export interface TripLight {
     fishingDurationInSeconds: number;
     catchsCount: number;
     modifiable: boolean;
+    deletable: boolean;
 }
 
 export interface RunningTripDraft {

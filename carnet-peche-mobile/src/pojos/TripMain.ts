@@ -33,5 +33,6 @@ export default interface TripMain {
     pauseMinutes?: number; // Durée de pause saisie après coup (#381)
     catchs: any[];
     modifiableUntil?: Date;
+    deletableUntil?: Date; // Suppression possible 30 jours après la création
 
 }

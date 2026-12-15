@@ -254,6 +254,9 @@ export default class TripsService extends AbstractCarnetService {
         input.modifiableUntil
       );
     }
+    if (input.deletableUntil) {
+      result.deletableUntil = Helpers.parseLocalDateTime(input.deletableUntil);
+    }
     return result;
   }
 
@@ -264,6 +267,7 @@ export default class TripsService extends AbstractCarnetService {
     const result: TripLight = <any>input;
     (result as any).endDate = TripDates.endIsoDate(input as any);
     result.modifiable = true;
+    result.deletable = true;
     result.durationInSeconds = seconds;
     result.fishingDurationInSeconds = TripDates.fishingDurationSeconds(input as any);
     result.catchsCount = catchsCount;
@@ -958,6 +962,17 @@ export default class TripsService extends AbstractCarnetService {
   static deleteTrip(tripId: any, callback: () => void) {
     this.getDatabase().dirtyTrips.delete(tripId);
     this.backendDelete(`/v1/trips/${tripId}`).then(callback);
+  }
+
+  /**
+   * Une sortie se supprime pendant 30 jours après sa création ; une sortie
+   * encore en cours de création (jamais envoyée) reste toujours supprimable.
+   */
+  static isDeletable(trip: { createdOn?: Date; modifiableUntil?: Date; deletableUntil?: Date }): boolean {
+    if (trip.deletableUntil) {
+      return true;
+    }
+    return !trip.modifiableUntil && !trip.createdOn;
   }
 
   static deleteTrips(tripIds: string[]): Promise<void> {

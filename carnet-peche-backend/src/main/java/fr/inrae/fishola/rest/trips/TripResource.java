@@ -179,6 +179,7 @@ public class TripResource extends AbstractCarnetResource {
 
         boolean stillModifiable = isStillModifiable(trip);
         builder.modifiable(stillModifiable);
+        builder.deletable(isStillDeletable(trip));
 
         TripLight result = builder.build();
         return result;
@@ -214,6 +215,21 @@ public class TripResource extends AbstractCarnetResource {
         }
         Set<UUID> otherSpeciesIds = referentialDao.checkSpeciesOrCreateIfNecessary(trip.otherSpecies);
         return Sets.union(trip.speciesIds, otherSpeciesIds);
+    }
+
+    /**
+     * Fin du délai de suppression d'une sortie par le pêcheur (30 jours par défaut).
+     *
+     * @return la date limite, vide si elle est dépassée
+     */
+    protected Optional<LocalDateTime> getDeletableUntil(Trip trip) {
+        LocalDateTime deletableUntil = trip.getCreatedOn().plusHours(config.tripDeletableHours());
+        return deletableUntil.isAfter(LocalDateTime.now()) ? Optional.of(deletableUntil) : Optional.empty();
+    }
+
+    /** @return {@code true} si le pêcheur peut encore supprimer la sortie */
+    protected boolean isStillDeletable(Trip trip) {
+        return getDeletableUntil(trip).isPresent();
     }
 
     protected Optional<LocalDateTime> getModifiableUntil(Trip trip, LocalDateTime now) {
@@ -530,24 +546,31 @@ public class TripResource extends AbstractCarnetResource {
     }
 
     protected void deleteTrip(UUID tripId, UUID userId) {
-        Trip existingTrip = tripsDao.getTrip(tripId);
-        Preconditions.checkState(existingTrip != null, "Impossible de supprimer une sortie qui n'existe pas : " + tripId);
-        AccessDeniedException.check(existingTrip.getOwnerId().equals(userId));
-
-        boolean stillModifiable = isStillModifiable(existingTrip);
-        if (stillModifiable) {
-            tripsDao.delete(tripId);
-            if (log.isDebugEnabled()) {
-                log.debugf("Sortie supprimée : %s", tripId);
-            }
-        } else {
-            tripsDao.hide(tripId);
-            if (log.isDebugEnabled()) {
-                log.debugf("Sortie masquée : %s", tripId);
-            }
+        Trip existingTrip = checkDeletable(tripId, userId);
+        tripsDao.delete(existingTrip.getId());
+        if (log.isDebugEnabled()) {
+            log.debugf("Sortie supprimée : %s", tripId);
         }
     }
 
+    /**
+     * Vérifie que la sortie appartient au pêcheur et qu'elle a moins de 30 jours.
+     *
+     * @return la sortie à supprimer
+     */
+    protected Trip checkDeletable(UUID tripId, UUID userId) {
+        Trip existingTrip = tripsDao.getTrip(tripId);
+        Preconditions.checkState(existingTrip != null, "Impossible de supprimer une sortie qui n'existe pas : " + tripId);
+        AccessDeniedException.check(existingTrip.getOwnerId().equals(userId));
+        AccessDeniedException.check(isStillDeletable(existingTrip),
+                "Il n'est plus possible de supprimer la sortie : délai de %d jours dépassé"
+                        .formatted(config.tripDeletableHours() / 24));
+        return existingTrip;
+    }
+
+    /**
+     * Supprime plusieurs sorties : rien n'est supprimé si l'une d'elles n'est plus supprimable.
+     */
     @DELETE
     @Path("/")
     public void deleteTrip(List<UUID> tripIds) {
@@ -555,6 +578,7 @@ public class TripResource extends AbstractCarnetResource {
         UserIdAndRenewal userIdAndRenewal = getUserIdOrRenew();
         UUID userId = userIdAndRenewal.userId();
 
+        tripIds.forEach(tripId -> checkDeletable(tripId, userId));
         for (UUID tripId : tripIds) {
             deleteTrip(tripId, userId);
         }
@@ -1043,6 +1067,7 @@ public class TripResource extends AbstractCarnetResource {
         result.techniqueIds = tripsDao.getTripTechniques(tripId);
 
         result.modifiableUntil = getModifiableUntil(entity);
+        result.deletableUntil = getDeletableUntil(entity);
 
         List<Catch> catchs = catchsDao.listCatchs(tripId);
         Set<UUID> catchIds = catchs.stream()

@@ -290,12 +290,35 @@ export default class MyTripsView extends Vue {
     if (this.selectedTripIds.length == 0) {
       this.newTrip();
     } else {
-      let message = "Voulez-vous supprimer cette sortie ?";
-      if (this.selectedTripIds.length > 1) {
-        message = "Voulez-vous supprimer ces sorties ?";
-      }
-      Helpers.confirm(message).then(this.deleteSelectedTrips);
+      this.confirmDeletion();
     }
+  }
+
+  /**
+   * Seules les sorties de moins de 30 jours se suppriment : les autres
+   * restent sélectionnées (export PDF) mais sont écartées de la suppression.
+   */
+  deletableSelectedTripIds(): string[] {
+    return this.selectedTripIds.filter((id) => {
+      const trip = this.trips.find((t) => t.id == id);
+      return !trip || trip.deletable !== false;
+    });
+  }
+
+  confirmDeletion() {
+    const deletableCount = this.deletableSelectedTripIds().length;
+    const tooOldCount = this.selectedTripIds.length - deletableCount;
+    if (deletableCount == 0) {
+      EventBus.emit("toaster-error", "Une sortie ne peut plus être supprimée 30 jours après sa création.");
+      return;
+    }
+    let message = deletableCount > 1 ? "Voulez-vous supprimer ces sorties ?" : "Voulez-vous supprimer cette sortie ?";
+    if (tooOldCount > 0) {
+      const plural = tooOldCount > 1 ? "s" : "";
+      const verb = tooOldCount > 1 ? "seront" : "sera";
+      message += ` ${tooOldCount} sortie${plural} de plus de 30 jours ne ${verb} pas supprimée${plural}.`;
+    }
+    Helpers.confirm(message).then(this.deleteSelectedTrips);
   }
 
   newTrip() {
@@ -316,12 +339,13 @@ export default class MyTripsView extends Vue {
   }
 
   deleteSelectedTrips() {
-    TripsService.deleteTrips(this.selectedTripIds).then(this.tripsDeleted);
+    const deletableIds = this.deletableSelectedTripIds();
+    TripsService.deleteTrips(deletableIds).then(() => this.tripsDeleted(deletableIds.length));
   }
 
-  tripsDeleted() {
-    const plural = this.selectedTripIds.length > 1 ? "s" : "";
-    const message = `${this.selectedTripIds.length} sortie${plural} supprimée${plural}`;
+  tripsDeleted(deletedCount: number) {
+    const plural = deletedCount > 1 ? "s" : "";
+    const message = `${deletedCount} sortie${plural} supprimée${plural}`;
     EventBus.emit("toaster-success", message);
     this.loadTrips();
     this.loadFilterOptions();
