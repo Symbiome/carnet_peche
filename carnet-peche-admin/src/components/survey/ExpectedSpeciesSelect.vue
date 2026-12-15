@@ -101,11 +101,14 @@ function onSelect(option: SpeciesOption | null) {
   }
 }
 
-/** Réaffiche le libellé de la valeur retenue si la saisie n'a rien sélectionné. */
+/**
+ * Réaffiche le libellé de la valeur retenue si la saisie n'a rien sélectionné. Un champ
+ * vidé reste sans réponse (#415) plutôt que de valoir « Toutes espèces ».
+ */
 function restoreLabel() {
   setTimeout(() => {
     if (!search.value) {
-      emit("update:modelValue", ALL_SPECIES);
+      emit("update:modelValue", null);
     }
     search.value = labelOf(props.modelValue);
   }, 200);

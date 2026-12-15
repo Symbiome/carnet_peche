@@ -38,8 +38,9 @@ function stubStaff() {
     body: { email: Cypress.env("staffEmail"), isNationalAdmin: false, canCreateAdmins: false, isOperator: true, departmentCodes: ["74"] },
   });
   cy.intercept("GET", "**/v1/referential/departments", { statusCode: 200, body: [] });
-  cy.intercept("GET", "**/v1/referential/techniques", { statusCode: 200, body: [] });
-  cy.intercept("GET", "**/v1/referential/species", { statusCode: 200, body: [] });
+  // « * » : couvre aussi les listes de l'opérateur (?forCurrentAdmin=true, #239).
+  cy.intercept("GET", "**/v1/referential/techniques*", { statusCode: 200, body: [] });
+  cy.intercept("GET", "**/v1/referential/species*", { statusCode: 200, body: [] });
 }
 
 describe("Origine de la donnée et code session (#235)", () => {
@@ -54,8 +55,9 @@ describe("Origine de la donnée et code session (#235)", () => {
   it("affiche l'origine en libellé métier et le code session dans la liste des captures", () => {
     cy.visit("/trips");
     cy.wait("@export");
-    cy.contains("td", "Enquête – sortie souvenir").should("be.visible");
-    cy.contains("td", "ENQ-001").should("be.visible");
+    // Tableau plus large que l'écran : les dernières colonnes sont hors champ sans défilement.
+    cy.contains("td", "Enquête – sortie souvenir").scrollIntoView().should("be.visible");
+    cy.contains("td", "ENQ-001").scrollIntoView().should("be.visible");
   });
 
   it("affiche l'origine et le code session dans les prises à valider", () => {

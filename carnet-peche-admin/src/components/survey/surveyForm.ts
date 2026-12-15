@@ -59,32 +59,36 @@ export function newCapture() {
   return { speciesId: null, quantity: 1, size: null, lotMinSize: null, lotMaxSize: null, kept: false };
 }
 
-/** Nouveau bloc souvenir vide, avec une capture à renseigner. */
+/**
+ * Nouveau bloc souvenir vide, avec une capture à renseigner. Les réponses du pêcheur
+ * (période, mode de pêche, nombre de lignes, espèce recherchée) ne sont pas
+ * pré-remplies (#415), pour que l'opérateur pose la question.
+ */
 export function newSouvenir() {
   return {
     day: "",
-    dayPeriod: DAY_PERIODS[0],
+    dayPeriod: null as string | null,
     waterEntityId: null,
     position: null as MapPosition | null,
-    fishingMode: FISHING_MODES[0],
+    fishingMode: null as string | null,
     techniqueId: null,
-    rodCount: 1,
+    rodCount: null as number | null,
     baitOrLure: "",
-    expectedSpecies: ALL_SPECIES,
+    expectedSpecies: null as string | null,
     bredouille: false,
     captures: [newCapture()]
   };
 }
 
-/** Nouveau pêcheur interrogé vide, sans souvenir. */
+/** Nouveau pêcheur interrogé vide, sans souvenir ni réponse pré-remplie (#415). */
 export function newAngler() {
   return {
     origin: "",
-    fishingMode: FISHING_MODES[0],
+    fishingMode: null as string | null,
     techniqueId: null,
-    rodCount: 1,
+    rodCount: null as number | null,
     baitOrLure: "",
-    expectedSpecies: ALL_SPECIES,
+    expectedSpecies: null as string | null,
     bredouille: false,
     captures: [newCapture()],
     hasSouvenir: false,
@@ -153,6 +157,23 @@ export function cleanAngler(angler: any) {
     captures: angler.bredouille ? [] : angler.captures.map(cleanCapture),
     souvenir: cleanSouvenir(angler)
   };
+}
+
+/**
+ * Espèce recherchée laissée vide (#415). Le backend ne peut pas la contrôler : vide et
+ * « Toutes espèces » lui arrivent tous deux comme une espèce nulle.
+ */
+export function missingExpectedSpecies(anglers: any[]): SurveyError[] {
+  const errors: SurveyError[] = [];
+  anglers.forEach((angler, index) => {
+    if (!angler.expectedSpecies) {
+      errors.push({ index, field: "expectedSpeciesId", message: "espèce recherchée obligatoire" });
+    }
+    if (angler.hasSouvenir && !angler.souvenir.expectedSpecies) {
+      errors.push({ index, field: "souvenir.expectedSpeciesId", message: "espèce recherchée obligatoire" });
+    }
+  });
+  return errors;
 }
 
 /** Erreurs renvoyées par le backend, ou message générique si la requête a échoué autrement. */

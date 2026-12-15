@@ -43,7 +43,7 @@
           @input="onTimeInput($event, 'endTime')" @blur="onTimeBlur('endTime')" />
       </b-field>
       <b-field label="Mode de pêche" class="column is-3">
-        <b-select v-model="trip.fishingMode" expanded>
+        <b-select v-model="trip.fishingMode" placeholder="Choisir…" expanded>
           <option v-for="m in FISHING_MODES" :key="m" :value="m">{{ m }}</option>
         </b-select>
       </b-field>
@@ -205,10 +205,11 @@ function newTrip() {
     endTime: localTimeHHmm(),
     waterEntityId: null,
     position: null as MapPosition | null,
-    fishingMode: FISHING_MODES[0],
+    // Réponses du pêcheur non pré-remplies (#415) : l'opérateur doit poser la question.
+    fishingMode: null,
     techniqueId: null,
     secondaryTechniqueId: null,
-    rodCount: 1,
+    rodCount: null,
     baitOrLure: "",
     expectedSpeciesId: null,
     noExpectedSpecies: false,
