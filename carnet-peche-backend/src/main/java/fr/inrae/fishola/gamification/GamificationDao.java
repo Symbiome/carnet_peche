@@ -238,25 +238,28 @@ public class GamificationDao extends AbstractCarnetDao {
         return Optional.ofNullable(max);
     }
 
+    /** Plus grande taille par espèce, hors lots (#377) : un lot ne bat pas un record. */
     public Map<String, Integer> maxSizePerSpecies(UUID userId) {
         return withContext(ctx -> ctx.fetch(
                         "SELECT s.name AS species_name, max(c.size) AS m FROM catch c "
                                 + "JOIN trip t ON t.id = c.trip_id JOIN species s ON s.id = c.species_id "
-                                + "WHERE t.owner_id = ? AND c.size IS NOT NULL GROUP BY s.name", userId))
+                                + "WHERE t.owner_id = ? AND c.size IS NOT NULL AND c.quantity = 1 GROUP BY s.name", userId))
                 .stream().collect(Collectors.toMap(r -> r.get("species_name", String.class), r -> r.get("m", Integer.class)));
     }
 
+    /** Plus gros poids par espèce, hors lots (#377) : le poids d'un lot est un poids total. */
     public Map<String, Integer> maxWeightPerSpecies(UUID userId) {
         return withContext(ctx -> ctx.fetch(
                         "SELECT s.name AS species_name, max(c.weight) AS m FROM catch c "
                                 + "JOIN trip t ON t.id = c.trip_id JOIN species s ON s.id = c.species_id "
-                                + "WHERE t.owner_id = ? AND c.weight IS NOT NULL GROUP BY s.name", userId))
+                                + "WHERE t.owner_id = ? AND c.weight IS NOT NULL AND c.quantity = 1 GROUP BY s.name", userId))
                 .stream().collect(Collectors.toMap(r -> r.get("species_name", String.class), r -> r.get("m", Integer.class)));
     }
 
+    /** Plus grand nombre de poissons pris en une sortie, lots comptés à leur effectif (#377). */
     public Optional<Integer> maxCatchCountInSingleTrip(UUID userId) {
         Integer max = withContext(ctx -> ctx.fetchOne(
-                        "SELECT max(cnt) AS m FROM (SELECT count(*) AS cnt " + OWNED_TRIP_JOIN_CATCH
+                        "SELECT max(cnt) AS m FROM (SELECT sum(c.quantity) AS cnt " + OWNED_TRIP_JOIN_CATCH
                                 + " GROUP BY t.id) x", userId))
                 .get("m", Integer.class);
         return Optional.ofNullable(max);

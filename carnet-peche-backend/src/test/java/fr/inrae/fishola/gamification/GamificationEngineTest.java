@@ -71,6 +71,9 @@ class GamificationEngineTest {
     GamificationDao dao;
 
     @Inject
+    BadgeProofDao proofDao;
+
+    @Inject
     TripsDao tripsDao;
 
     @Inject
@@ -255,6 +258,56 @@ class GamificationEngineTest {
         UnlockProof proof = proofOf("PRISE_ECLAIR", angler, (short) 0);
         Assertions.assertEquals(List.of(tripId), proof.tripIds());
         Assertions.assertEquals(List.of(firstCatchId), proof.catchIds(), "la 1ère capture, pas la plus belle");
+    }
+
+    /** Lot de {@code quantity} poissons (#377), avec une taille et un poids total. */
+    private UUID addBatch(UUID tripId, UUID speciesId, LocalDateTime catchTimestamp, int quantity,
+                          Integer size, Integer totalWeight) {
+        Catch aCatch = new Catch();
+        aCatch.setTripId(tripId);
+        aCatch.setCreatedOn(LocalDateTime.now());
+        aCatch.setCatchTimestamp(catchTimestamp);
+        aCatch.setSpeciesId(speciesId);
+        aCatch.setTechniqueId(techniqueCoupId);
+        aCatch.setSize(size);
+        aCatch.setWeight(totalWeight);
+        aCatch.setQuantity(quantity);
+        aCatch.setKept(true);
+        return catchsDao.create(aCatch);
+    }
+
+    @Test
+    @Transactional
+    void batchCatchNeverBeatsASizeOrWeightRecord() {
+        UUID angler = newAngler();
+        LocalDateTime begin = LocalDateTime.of(2026, 6, 12, 9, 0);
+        UUID tripId = createTrip(angler, waterEntityId, begin, begin.plusHours(2));
+        UUID singleCatchId = addCatch(tripId, sandreId, begin.plusMinutes(10), 40);
+        DSL.using(dataSource, SQLDialect.POSTGRES).execute("UPDATE catch SET weight = 800 WHERE id = ?", singleCatchId);
+        addBatch(tripId, sandreId, begin.plusMinutes(20), 12, 45, 5000);
+
+        Assertions.assertEquals(40, dao.maxSizePerSpecies(angler).get("Sandre"));
+        Assertions.assertEquals(800, dao.maxWeightPerSpecies(angler).get("Sandre"));
+        Assertions.assertEquals(List.of(singleCatchId),
+                proofDao.findRecordCatch(angler, "Sandre", BadgeProofDao.CatchMetric.WEIGHT).orElseThrow().catchIds());
+        Assertions.assertEquals(List.of(singleCatchId),
+                proofDao.findRecordCatch(angler, "Sandre", BadgeProofDao.CatchMetric.SIZE).orElseThrow().catchIds());
+    }
+
+    @Test
+    @Transactional
+    void mostCatchesInATripCountsTheFishOfABatch() {
+        UUID angler = newAngler();
+        LocalDateTime begin = LocalDateTime.of(2026, 6, 13, 9, 0);
+        UUID twoCatchesTripId = createTrip(angler, waterEntityId, begin, begin.plusHours(2));
+        addCatch(twoCatchesTripId, perceId, begin.plusMinutes(10), 20);
+        addCatch(twoCatchesTripId, perceId, begin.plusMinutes(20), 22);
+        UUID batchTripId = createTrip(angler, waterEntityId, begin.plusDays(1), begin.plusDays(1).plusHours(2));
+        addBatch(batchTripId, perceId, begin.plusDays(1).plusMinutes(10), 12, null, null);
+
+        Assertions.assertEquals(Optional.of(12), dao.maxCatchCountInSingleTrip(angler));
+        Assertions.assertEquals(List.of(batchTripId),
+                proofDao.findTripWithMostCatches(angler).orElseThrow().tripIds());
     }
 
     @Test
