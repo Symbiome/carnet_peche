@@ -320,6 +320,8 @@ export interface CatchMarker {
     waterEntityName: string;
     latitude: number;
     longitude: number;
+    tripLatitude?: number;
+    tripLongitude?: number;
     size: number;
     weight: number;
     maillage?: Maillage;
