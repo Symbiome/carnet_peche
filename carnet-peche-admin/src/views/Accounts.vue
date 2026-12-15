@@ -22,7 +22,7 @@
   <section class="accounts-page">
     <header class="page-header">
       <h1 class="title">Inscriptions et comptes</h1>
-      <p class="subtitle is-6">Mode bêta-testeurs, réservé aux administrateurs nationaux.</p>
+      <p class="subtitle is-6">Mode bêta-testeurs, réservé aux administrateurs généraux.</p>
     </header>
 
     <b-notification v-if="betaTestersMode === false" type="is-info" :closable="false">
@@ -47,6 +47,18 @@
           y compris la validation d'un lien reçu avant la fermeture.
         </p>
       </div>
+
+      <div class="box">
+        <header class="section-header">
+          <h2 class="subtitle is-5">Compte pêcheur individuel</h2>
+          <b-button type="is-primary" icon-left="account-plus" @click="anglerFormOpen = true">Ajouter un pêcheur</b-button>
+        </header>
+        <p class="help-note">
+          Pour un seul bêta-testeur, sans passer par le fichier d'import. Un e-mail déjà inscrit est refusé.
+        </p>
+      </div>
+
+      <AnglerAccountModal v-model:active="anglerFormOpen" />
 
       <div class="box">
         <header class="section-header">
@@ -116,6 +128,7 @@
 </template>
 
 <script setup lang="ts">
+import AnglerAccountModal from "@/components/AnglerAccountModal.vue";
 import BackendService from "@/services/BackendService";
 import { useToast } from "buefy";
 import { onMounted, ref } from "vue";
@@ -151,6 +164,7 @@ const file = ref<File | null>(null);
 const importing = ref(false);
 const report = ref<AccountImportReport | null>(null);
 const fileError = ref<string | null>(null);
+const anglerFormOpen = ref(false);
 
 onMounted(async () => {
   const admin = await BackendService.backendGet("/v1/admin/check");

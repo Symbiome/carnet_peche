@@ -116,13 +116,22 @@
                   v-bind:readonly="!modifiable" />
               </div>
 
-              <FormToggle v-if="isLot && hasLotSizeClasses" label="Indiquer une classe de taille (min – max)"
+              <FormToggle v-if="isLot" :label="lotSizeToggleLabel"
                 v-model="lotSizeClassEnabled" v-bind:readonly="!modifiable" />
 
               <FormSelect v-if="useLotSizeClass" name="lotSizeClass"
                 label="Classe de taille" v-bind:options="lotSizeClassOptions"
                 v-model="selectedLotSizeClass" v-bind:error="lotSizeClassError"
                 v-bind:readonly="!modifiable" />
+
+              <div v-else-if="useLotSizeRange" class="two-columns-row-on-desktop">
+                <FormInput name="lotMinSize" label="Taille du plus petit en cm" type="number" :min="1"
+                  placeholder="Ex. 18" v-model="aCatch.lotMinSize" v-bind:error="lotMinSizeError"
+                  @badInput="badNumberInputs.lotMinSize = $event" v-bind:readonly="!modifiable" />
+                <FormInput name="lotMaxSize" label="Taille du plus grand en cm" type="number" :min="1"
+                  placeholder="Ex. 28" v-model="aCatch.lotMaxSize" v-bind:error="lotMaxSizeError"
+                  @badInput="badNumberInputs.lotMaxSize = $event" v-bind:readonly="!modifiable" />
+              </div>
 
               <FormInput v-else name="size" :label="sizeLabel" type="number" :min="1"
                 placeholder="Entrez une taille en centimètres" v-model="aCatch.size" v-bind:error="sizeError" @badInput="badNumberInputs.size = $event"
@@ -137,7 +146,7 @@
                   </span>
                 </div>
                 <FormInput v-if="aCatch.weight || (settings && settings.promptWeight)" name="weight"
-                  label="Poids en g (optionnel)" type="number" :min="1" placeholder="Entrez un poids en grammes"
+                  :label="isLot ? 'Poids total en g (optionnel)' : 'Poids en g (optionnel)'" type="number" :min="1" placeholder="Entrez un poids en grammes"
                   v-model="aCatch.weight" v-bind:error="weightError" @badInput="badNumberInputs.weight = $event" v-bind:warning="weightWarning"
                   v-bind:readonly="!modifiable" />
                 <FormYesNo name="keep" v-bind:label="tripMode == 'Live'
@@ -193,7 +202,8 @@
                 </div>
                 <div class="map" v-if="gpsLocation">
                   <MapLibrePositionMap :lat="gpsLocation.lat" :lng="gpsLocation.lng"
-                    :editable="modifiable" :zoom="11" @dragend="markerDrag" />
+                    :editable="modifiable" :click-to-place="modifiable" :zoom="11"
+                    @position="markerDrag" />
                 </div>
               </div>
 
@@ -311,6 +321,7 @@ export default class EditCatchView extends Vue {
   lakeId: string = "";
   tripMode: TripMode = "Live";
   tripSpeciesIds: string[] = [];
+  tripTechniqueIds: string[] = [];
   tripOtherSpecies: string = "";
   aCatch: CatchSummary = { id: "" };
 
@@ -341,6 +352,8 @@ export default class EditCatchView extends Vue {
   badNumberInputs: { [field: string]: boolean } = {};
   lotSizeClassEnabled: boolean = false;
   lotSizeClassError: string = "";
+  lotMinSizeError: string = "";
+  lotMaxSizeError: string = "";
   // Maillage et taille maximale de l'espèce sur le milieu (#196) : bornes des
   // classes de taille proposées pour un lot. Maillage absent (non défini par
   // l'administrateur, ou hors-ligne) → pas de classe de taille.
@@ -417,6 +430,7 @@ export default class EditCatchView extends Vue {
     // Sortie de plusieurs jours (#237) : la capture se saisit avec sa date et son heure.
     this.multiDayTrip = TripDates.isMultiDay(this.tripPeriod);
     this.tripSpeciesIds = someTrip.speciesIds;
+    this.tripTechniqueIds = someTrip.techniqueIds || [];
     this.tripOtherSpecies = someTrip.otherSpecies;
     if (!someCatch.speciesId && someCatch.otherSpecies) {
       someCatch.speciesId = "__other__";
@@ -624,8 +638,11 @@ export default class EditCatchView extends Vue {
       minSize: 0,
       maxSize: 1000
     });
+    // Techniques déclarées pour la sortie en tête de liste (#411), le reste dans l'ordre du référentiel
+    const tripTechniqueIds = new Set(this.tripTechniqueIds);
     data.techniques
       .filter((t) => !t.archived || t.id == this.aCatch.techniqueId)
+      .sort((a, b) => Number(tripTechniqueIds.has(b.id)) - Number(tripTechniqueIds.has(a.id)))
       .forEach((t) => this.allTechniques.push(t));
     // data.states.forEach((s) => this.allReleasedFishStates.push(s));
     this.ready = true;
@@ -743,10 +760,63 @@ export default class EditCatchView extends Vue {
     return this.isLot && this.lotSizeClassEnabled && this.hasLotSizeClasses;
   }
 
-  // Classes proposées seulement si l'administrateur a défini un maillage, ou
-  // pour réafficher la classe d'un lot déjà saisi.
+  // Classes proposées seulement si l'administrateur a défini un maillage ; la classe
+  // d'un lot déjà saisi reste alors proposée (cf. lotSizeClassOptions).
   get hasLotSizeClasses(): boolean {
-    return !!this.meshSize || !!this.selectedLotSizeClass;
+    return !!this.meshSize;
+  }
+
+  // Lot sans maillage (#377) : taille du plus petit et du plus grand poisson, saisies librement.
+  get useLotSizeRange(): boolean {
+    return this.isLot && this.lotSizeClassEnabled && !this.hasLotSizeClasses;
+  }
+
+  get lotSizeToggleLabel(): string {
+    return this.hasLotSizeClasses
+      ? "Indiquer une classe de taille (min – max)"
+      : "Indiquer la taille du plus petit et du plus grand poisson";
+  }
+
+  /** Fourchette de taille d'un lot (#377) : deux tailles entières, la plus petite d'abord. */
+  validateLotSizeRange(): FieldCheck {
+    const [minCheck, minError] = this.checkLotSizeBound("lotMinSize");
+    const [maxCheck, maxError] = this.checkLotSizeBound("lotMaxSize");
+    this.lotMinSizeError = minError;
+    this.lotMaxSizeError = maxError;
+    if (minCheck === "missing" || maxCheck === "missing") {
+      return "missing";
+    }
+    if (minCheck || maxCheck) {
+      return "invalid";
+    }
+    if ((this.aCatch.lotMinSize as number) > (this.aCatch.lotMaxSize as number)) {
+      this.lotMaxSizeError = "La taille du plus grand doit être supérieure ou égale à celle du plus petit";
+      return "invalid";
+    }
+    return null;
+  }
+
+  /**
+   * Contrôle d'une borne de la fourchette de taille ; une borne correcte est
+   * enregistrée comme nombre entier.
+   */
+  checkLotSizeBound(field: "lotMinSize" | "lotMaxSize"): [FieldCheck, string] {
+    const raw = this.aCatch[field] as unknown;
+    if (this.badNumberInputs[field]) {
+      return ["invalid", "La taille doit être un nombre entier"];
+    }
+    if (raw === undefined || raw === null || raw === "") {
+      return ["missing", "Taille obligatoire"];
+    }
+    const value = Number(raw);
+    if (!Number.isInteger(value)) {
+      return ["invalid", "La taille doit être un nombre entier"];
+    }
+    if (value <= 0) {
+      return ["invalid", "La taille doit être strictement positive"];
+    }
+    this.aCatch[field] = value;
+    return [null, ""];
   }
 
   isMandatorySize(speciesId?: string): boolean {
@@ -906,6 +976,13 @@ export default class EditCatchView extends Vue {
       this.sizeError = "";
       return this.validateMeshSizeClass();
     }
+    if (this.useLotSizeRange) {
+      this.aCatch.size = undefined;
+      this.sizeError = "";
+      return this.validateLotSizeRange();
+    }
+    this.lotMinSizeError = "";
+    this.lotMaxSizeError = "";
     this.aCatch.lotMinSize = undefined;
     this.aCatch.lotMaxSize = undefined;
     return this.validateSize();
@@ -938,7 +1015,8 @@ export default class EditCatchView extends Vue {
   get weightWarning(): string {
     const size = Number(this.aCatch.size);
     const weight = Number(this.aCatch.weight);
-    if (this.useLotSizeClass || !(size > 0) || !(weight > 0)) {
+    // Le poids d'un lot est un poids total : rien à comparer à la taille d'un poisson.
+    if (this.isLot || !(size > 0) || !(weight > 0)) {
       return "";
     }
     return Helpers.isWeightConsistentWithSize(size, weight) ? "" : "Le poids n'est pas cohérent";

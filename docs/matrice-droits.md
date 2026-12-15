@@ -5,7 +5,7 @@
 **Donnée d'entrée de :** #79 (Volet B — profils paramétrables)
 
 La colonne « Administrateur » de la v1.1 est scindée en **Administrateur régional**
-(« administrateur local » dans les remarques UFBRMC) et **Administrateur national**,
+(« administrateur local » dans les remarques UFBRMC) et **Administrateur général**,
 conformément aux rôles déjà codés dans `fishola-backend`.
 
 ## Rôles et gardes
@@ -15,7 +15,7 @@ conformément aux rôles déjà codés dans `fishola-backend`.
 | Pêcheur | `fishola_user` (pas de compte staff) | `getUserIdOrRenew()` | ses propres données |
 | Opérateur | `is_operator = true` | `checkIsStaff()` | `fishola_admin_departments` |
 | Administrateur régional | `is_operator = false`, `is_national_admin = false` | `checkIsAdmin()` | `fishola_admin_departments` |
-| Administrateur national | `is_national_admin = true` | `checkIsNationalAdmin()` | aucun (tout) |
+| Administrateur général | `is_national_admin = true` | `checkIsNationalAdmin()` | aucun (tout) |
 
 Gardes : `AbstractCarnetResource.java` (`checkIsStaff` / `checkIsAdmin` /
 `checkIsNationalAdmin` / `getAllowedAdminDepartments`). Un administrateur régional
@@ -30,7 +30,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Compte & profil
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 6 | Créer son compte | Oui | Non | Non | Non | `PUT /security/register` (public) ; comptes staff créés par un admin | ✅ |
 | 6b | Créer un compte pêcheur (#376) | Non | Non | Oui (dép., si `can_create_admin`) | Oui | `POST /security/users` : `checkCanManageAccounts` ; hors national, code postal obligatoire et dans le périmètre, sinon 403 ; le pêcheur reçoit un e-mail pour définir son mot de passe (`POST /security/define-password`) | ✅ |
@@ -45,7 +45,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Sessions de pêche
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 15 | Créer une session | Oui | N/A | N/A | N/A | `POST /trips/` | ✅ |
 | 16 | Voir ses propres sessions | Oui | N/A | N/A | N/A | `GET /trips/` | ✅ |
@@ -54,7 +54,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Prises
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 20 | Saisir une prise | Oui | N/A | N/A | N/A | via `POST`/`PUT /trips/` | ✅ |
 | 21 | Voir ses propres prises | Oui | N/A | N/A | N/A | `GET /trips/{id}` | ✅ |
@@ -66,7 +66,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Entités hydrographiques
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 28 | Voir les lacs / cours d'eau | Oui | Oui (dép.) | Oui (dép.) | Oui | public : `/waterEntities/*` ; staff : `GET /referential/waterEntities` borné | ✅ |
 | 29 | Ajouter un lac / cours d'eau | Non | Non | Non | Non | supprimé de l'interface (#3), référentiel importé (BD TOPO) | ✅ |
@@ -76,7 +76,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Espèces
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 33 | Voir la liste des espèces | Oui | Oui | Oui | Oui | `GET /referential/species` (public) | ✅ |
 | 34 | Ajouter / modifier / supprimer une espèce | Non | Non | Non | Oui | `POST`/`PUT`/`DELETE /referential/raw-species` : `checkIsNationalAdmin` (A2) | ✅ |
@@ -85,7 +85,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Fédérations & départements
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 38 | Voir ses départements | Non | Oui (les siens) | Oui (les siens) | Oui | `GET /admin/check` (`departmentCodes`) (A4) | ✅ |
 | 39 | Créer / modifier une fédération | N/A | N/A | N/A | N/A | sans objet : pas d'entité Fédération (A4) | ✅ |
@@ -93,7 +93,7 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Récompenses & badges
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 42 | Voir ses badges | Oui | N/A | N/A | N/A | `GET /gamification/me/badges` | ✅ |
 | 43 | Partager un badge | Oui | N/A | N/A | N/A | côté app mobile | ✅ |
@@ -102,14 +102,14 @@ La colonne « L » renvoie au numéro de ligne de la v1.1 MO.
 
 ### Déclarations obligatoires
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 47 | Accéder au lien de déclaration (externe) | Oui | N/A | N/A | N/A | alerte app après validation d'une prise (#91) | ✅ |
 | 48 | Voir les déclarations des pêcheurs | N/A | N/A | N/A | N/A | sans objet : la déclaration est faite sur l'outil externe (A3) | ✅ |
 
 ### Import / export & statistiques
 
-| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. national | Code actuel | Statut |
+| L | Fonctionnalité | Pêcheur | Opérateur | Adm. régional | Adm. général | Code actuel | Statut |
 |---|---|---|---|---|---|---|---|
 | 50 | Voir ses propres statistiques | Oui | N/A | N/A | N/A | `GET /dashboard`, `/evolution/personal/*` | ✅ |
 | 51 | Importer les données (hors périmètre bloqué) | Non | Oui (dép.) | Oui (dép.) | Oui | `/admin/imports/*`, `/admin/manual-entries/*` : `checkIsStaff` ; ligne hors périmètre rejetée (`REF_WATER_ENTITY_SCOPE`) (A7) | ✅ |

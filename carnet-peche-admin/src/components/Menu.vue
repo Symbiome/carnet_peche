@@ -137,6 +137,7 @@
                 <span class="perimeter-label">Départements :</span>
                 {{ perimeterNames.join(', ') }}
               </div>
+              <div v-if="deployedAt" class="deployed-at">Dernier déploiement : {{ deployedAt }}</div>
             </div>
           </b-dropdown-item>
           <!-- Mode nuit (#208) : mémorisé sur ce poste. -->
@@ -199,6 +200,7 @@ import router from "@/router";
 import FeedbackModal from "@/components/FeedbackModal.vue";
 
 import BackendService from "@/services/BackendService";
+import UtilityServices from "@/services/UtilityServices";
 import ThemeService, { ThemePreference } from "@/services/ThemeService";
 import {BButton, BDropdown, BDropdownItem, BIcon, BNavbar, BNavbarDropdown, BNavbarItem, useToast} from "buefy";
 import {computed, onMounted, ref, Ref} from "vue";
@@ -214,9 +216,14 @@ const departments: Ref<{ code: string; name: string }[]> = ref([]);
 
 const roleLabel = computed(() => {
   const a = loggedAdmin.value as any;
-  if (a.isNationalAdmin) return "Administrateur national";
+  if (a.isNationalAdmin) return "Administrateur général";
   if (a.isOperator) return "Technicien";
   return "Administrateur régional";
+});
+
+const deployedAt = computed(() => {
+  const value = (loggedAdmin.value as any).deployedAt;
+  return value ? UtilityServices.formatDate(value) : "";
 });
 
 const perimeterNames = computed(() => {
@@ -248,6 +255,12 @@ async function doLogout() {
 </script>
 
 <style lang="less">
+
+.deployed-at {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: #6b7780;
+}
 
 .logo {
   height: 52px;

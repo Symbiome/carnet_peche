@@ -70,7 +70,7 @@ import TimeField from "@/components/TimeField.vue";
 import WaterEntitySearchSelect from "@/components/WaterEntitySearchSelect.vue";
 import type { MapPosition } from "@/components/WaterEntityMapPicker.vue";
 import {
-  SURVEY_SESSIONS_URI, SurveyError, SurveySession, cleanAngler, errorsOf, newAngler
+  SURVEY_SESSIONS_URI, SurveyError, SurveySession, cleanAngler, errorsOf, missingExpectedSpecies, newAngler
 } from "@/components/survey/surveyForm";
 import type { EntryReferential } from "@/utils/entryReferentials";
 import { isEndAfterStart, isValidTimeString, localDateIso, localTimeHHmm } from "@/utils/utils";
@@ -150,8 +150,11 @@ const timesValid = computed(() => {
 
 /** Enregistre la sortie dans la session, puis repart d'un formulaire pré-renseigné. */
 async function submit() {
+  errors.value = missingExpectedSpecies(anglers.value);
+  if (errors.value.length) {
+    return;
+  }
   loading.value = true;
-  errors.value = [];
   const payload = {
     waterEntityId: sortie.value.waterEntityId,
     latitude: sortie.value.position ? sortie.value.position.lat : null,

@@ -68,19 +68,25 @@ public class BadgeProofDao extends AbstractCarnetDao {
 
     // --- Records personnels ----------------------------------------------------------
 
-    /** Capture record de l'espèce pour cette métrique ; la plus ancienne à égalité. */
+    /**
+     * Capture record de l'espèce pour cette métrique ; la plus ancienne à égalité. Un lot
+     * (#377) n'est pas un record : son poids est un poids total.
+     */
     public Optional<UnlockProof> findRecordCatch(UUID userId, String speciesName, CatchMetric metric) {
         return firstCatch("SELECT c.id AS catch_id, c.trip_id " + OWNED_CATCH
-                        + " AND " + metric.column + " IS NOT NULL"
+                        + " AND " + metric.column + " IS NOT NULL AND c.quantity = 1"
                         + " AND c.species_id IN (SELECT id FROM species WHERE name = ?)"
                         + " ORDER BY " + metric.column + " DESC, " + CATCH_DATE + ", c.id LIMIT 1",
                 userId, speciesName);
     }
 
-    /** Sortie au plus grand nombre de captures (la plus ancienne à égalité) et sa plus belle prise. */
+    /**
+     * Sortie au plus grand nombre de poissons, lots comptés à leur effectif (#377), la plus
+     * ancienne à égalité, et sa plus belle prise.
+     */
     public Optional<UnlockProof> findTripWithMostCatches(UUID userId) {
         return firstTripId("SELECT t.id AS trip_id " + OWNED_CATCH
-                        + " GROUP BY t.id, t.begin_timestamp ORDER BY count(*) DESC, t.begin_timestamp, t.id LIMIT 1",
+                        + " GROUP BY t.id, t.begin_timestamp ORDER BY sum(c.quantity) DESC, t.begin_timestamp, t.id LIMIT 1",
                 userId)
                 .map(tripId -> tripWithBestCatch(tripId, null));
     }

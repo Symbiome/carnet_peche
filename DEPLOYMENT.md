@@ -16,8 +16,8 @@ seules les variables Ansible changent (`ansible/inventories/<env>/`).
 | Mention dans l'app (`VITE__ENV_NAME`) | `recette` | aucune |
 | Mails | Maildev (profil compose `recette`), aucun mail réel | vrai SMTP, mot de passe dans le vault |
 | Secrets (DB, JWT, admin, pgBackRest) | propres à la recette | propres à la production |
-| Mode bêta-testeurs (`beta_testers_mode`, #192) | inactif : inscription libre toujours ouverte | actif : inscription fermée par défaut, réglable par l'admin national, import CSV des comptes |
-| Admins nationaux par défaut | `maxime.oules@pechermc.fr`, `fabien.chiri@pechermc.fr` | les mêmes, avec d'autres mots de passe |
+| Mode bêta-testeurs (`beta_testers_mode`, #192) | inactif : inscription libre toujours ouverte | actif : inscription fermée par défaut, réglable par l'admin général, import CSV des comptes |
+| Admins généraux par défaut | `maxime.oules@pechermc.fr`, `fabien.chiri@pechermc.fr` | les mêmes, avec d'autres mots de passe |
 
 Le serveur cible a déjà Docker + le plugin `docker compose` installés. Le
 reverse proxy et le mapping domaine -> port sont gérés par **Adventiel** :
@@ -95,7 +95,7 @@ ansible-vault edit --vault-id prod@.vault_pass_prod inventories/production/group
 Ne jamais copier un secret d'un environnement à l'autre : un secret JWT
 commun rendrait un jeton de recette valable en production.
 
-### Administrateurs nationaux par défaut
+### Administrateurs généraux par défaut
 
 Au démarrage, le backend crée les comptes listés dans `default_national_admins`
 (`vars.yml`) s'ils n'existent pas encore, avec les mots de passe de
@@ -116,10 +116,12 @@ ansible-vault view --vault-id prod@.vault_pass_prod inventories/production/group
 ### Mode bêta-testeurs (#192)
 
 Actif en production seulement (`beta_testers_mode: true`). L'administrateur
-national y trouve, dans « Utilisateurs > Inscriptions et import de comptes » :
+général y trouve, dans « Utilisateurs > Inscriptions et import de comptes » :
 
 - le réglage de l'inscription libre, **fermée par défaut** : l'app pêcheur
   masque alors « Créer un compte » et l'API refuse toute inscription ;
+- le bouton « Ajouter un pêcheur », qui crée un seul compte pêcheur
+  bêta-testeur depuis un formulaire (e-mail, prénom, nom, mot de passe) ;
 - l'import CSV des comptes des bêta-testeurs
   (`email;prenom;nom;profil;perimetre;mot_de_passe`). Le fichier contient des
   mots de passe en clair : ne jamais le verser dans le dépôt, le supprimer après

@@ -32,6 +32,7 @@ import fr.inrae.fishola.entities.tables.pojos.TripExpectedSpecies;
 import fr.inrae.fishola.entities.tables.pojos.TripTechniques;
 import fr.inrae.fishola.entities.tables.records.TripRecord;
 import fr.inrae.fishola.rest.trips.ExportBean;
+import fr.inrae.fishola.rest.trips.MyTripsFilters;
 import fr.inrae.fishola.rest.trips.PaginatedExportBean;
 import fr.inrae.fishola.rest.trips.PicturePerTripBean;
 import fr.inrae.fishola.rest.trips.TripTimestamps;
@@ -79,7 +80,7 @@ public class TripsDao extends AbstractCarnetDao {
      * Colonnes d'export filtrées à l'égalité et non par sous-chaîne (#235) : « enquete » ne
      * doit pas ramener aussi « enquete_souvenir ».
      */
-    private static final Set<String> EXACT_MATCH_EXPORT_COLUMNS = Set.of("origine_donnee");
+    private static final Set<String> EXACT_MATCH_EXPORT_COLUMNS = Set.of("origine_donnee", "bredouille");
     @Inject
     protected CatchsDao catchsDao;
 
@@ -241,6 +242,32 @@ public class TripsDao extends AbstractCarnetDao {
             return trips;
         });
         return result;
+    }
+
+    /**
+     * Sites pêchés et années des sorties visibles du pêcheur, pour filtrer « Mes sorties » (#416).
+     *
+     * @param userId pêcheur connecté
+     * @return sites triés par nom, années de la plus récente à la plus ancienne
+     */
+    public MyTripsFilters listMyTripsFilters(UUID userId) {
+        return withContext(context -> {
+            Condition mine = Tables.TRIP.OWNER_ID.eq(userId).and(Tables.TRIP.HIDDEN.eq(false));
+            List<MyTripsFilters.Spot> spots = context
+                    .selectDistinct(Tables.WATER_ENTITY.ID, Tables.WATER_ENTITY.NAME)
+                    .from(Tables.TRIP)
+                    .join(Tables.WATER_ENTITY).on(Tables.WATER_ENTITY.ID.eq(Tables.TRIP.WATER_ENTITY_ID))
+                    .where(mine)
+                    .orderBy(Tables.WATER_ENTITY.NAME, Tables.WATER_ENTITY.ID)
+                    .fetch(row -> new MyTripsFilters.Spot(row.value1(), row.value2()));
+            Field<Integer> year = DSL.year(Tables.TRIP.BEGIN_TIMESTAMP);
+            List<Integer> years = context.selectDistinct(year)
+                    .from(Tables.TRIP)
+                    .where(mine)
+                    .orderBy(year.desc())
+                    .fetch(year);
+            return new MyTripsFilters(spots, years);
+        });
     }
 
     public int countMyTrips(UUID userId) {
@@ -483,6 +510,10 @@ public class TripsDao extends AbstractCarnetDao {
                     .fetchInto(ExportBean.class);
             pcb.offset = offset;
             pcb.total =  context.selectFrom(viewName).where(conditions).stream().count();
+            pcb.totalTrips = context.select(DSL.countDistinct(DSL.field(DSL.name("id_sortie"))))
+                    .from(viewName)
+                    .where(conditions)
+                    .fetchOne(0, Long.class);
             return pcb;
         });
     }

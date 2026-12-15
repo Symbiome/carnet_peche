@@ -76,6 +76,8 @@ import { RouterUtils } from "@/router/RouterUtils";
 @Component({ emits: ["selected", "unselected"] })
 export default class MyTripItem extends Vue {
   @Prop() trip!: LocalTripLight;
+  /** Case cochée par la liste, par exemple via « Tout sélectionner » (#416). */
+  @Prop({ default: false }) checked!: boolean;
 
   selected: boolean = false;
   date: string = "";
@@ -83,6 +85,7 @@ export default class MyTripItem extends Vue {
   duration: string = "";
 
   created() {
+    this.selected = this.checked;
     ReferentialService.getLakesIndex().then(this.lakesIndexLoaded);
 
     const dayOptions: Intl.DateTimeFormatOptions = {
@@ -104,7 +107,9 @@ export default class MyTripItem extends Vue {
   }
 
   lakesIndexLoaded(lakes: Map<string, Lake>) {
-    this.lakeName = lakes.get(this.trip.lakeId)?.name ?? "";
+    // Sorties du serveur : waterEntityId ; sorties locales : lakeId (#416).
+    const spotId = (this.trip as any).lakeId ?? this.trip.waterEntityId;
+    this.lakeName = lakes.get(spotId)?.name ?? "";
   }
 
   openTrip() {
@@ -112,6 +117,11 @@ export default class MyTripItem extends Vue {
       name: "trip",
       params: { id: this.trip.id },
     });
+  }
+
+  @Watch("checked")
+  onCheckedChanged(value: boolean) {
+    this.selected = value;
   }
 
   @Watch("selected")

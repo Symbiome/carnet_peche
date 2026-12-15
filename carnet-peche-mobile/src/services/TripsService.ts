@@ -44,6 +44,24 @@ import RunningTripBackup from "@/services/RunningTripBackup";
 
 import moment from "moment";
 
+/** Site pêché proposé dans le filtre de « Mes sorties » (#416). */
+export interface MyTripsSpot {
+  id: string;
+  name: string;
+}
+
+/** Valeurs proposées par GET /v1/trips/filters (#416). */
+export interface MyTripsFilters {
+  spots: MyTripsSpot[];
+  years: number[];
+}
+
+/** Filtre courant de « Mes sorties » : chaîne vide = pas de filtre (#416). */
+export interface MyTripsFilter {
+  waterEntityId?: string;
+  year?: string;
+}
+
 export class TripsAndCount {
   offlineMarker: boolean = false;
   constructor(public trips: TripLight[], public count: number) {}
@@ -236,6 +254,9 @@ export default class TripsService extends AbstractCarnetService {
         input.modifiableUntil
       );
     }
+    if (input.deletableUntil) {
+      result.deletableUntil = Helpers.parseLocalDateTime(input.deletableUntil);
+    }
     return result;
   }
 
@@ -246,6 +267,7 @@ export default class TripsService extends AbstractCarnetService {
     const result: TripLight = <any>input;
     (result as any).endDate = TripDates.endIsoDate(input as any);
     result.modifiable = true;
+    result.deletable = true;
     result.durationInSeconds = seconds;
     result.fishingDurationInSeconds = TripDates.fishingDurationSeconds(input as any);
     result.catchsCount = catchsCount;
@@ -263,11 +285,25 @@ export default class TripsService extends AbstractCarnetService {
     return input;
   }
 
+  /** Sites pêchés et années proposés pour filtrer « Mes sorties » (#416). */
+  static getMyTripsFilters(): Promise<MyTripsFilters> {
+    return this.backendGet("/v1/trips/filters");
+  }
+
+  /** Vrai si la sortie locale correspond au lieu et à l'année filtrés (#416). */
+  static matchesTripFilter(trip: TripLight, filter: MyTripsFilter): boolean {
+    const spotId = (trip as any).lakeId ?? trip.waterEntityId;
+    const sameSpot = !filter.waterEntityId || spotId === filter.waterEntityId;
+    const sameYear = !filter.year || new Date(trip.date).getFullYear() === Number(filter.year);
+    return sameSpot && sameYear;
+  }
+
   static listTrips(
     sortDown: boolean,
     searchTerm: string,
     rawPageIndex?: number,
-    pageSize: number = 10
+    pageSize: number = 10,
+    filter: MyTripsFilter = {}
   ): Promise<TripsAndCount> {
     const pageIndex = rawPageIndex || 0;
 
@@ -275,6 +311,7 @@ export default class TripsService extends AbstractCarnetService {
       const result: TripLight[] = [];
 
       const dirtyTripsIds: string[] = [];
+      let matchingDirtyCount = 0;
 
       this.getDatabase().dirtyTrips.toArray((trips) => {
         trips.forEach((trip) => {
@@ -284,6 +321,10 @@ export default class TripsService extends AbstractCarnetService {
           }
           const tripLight: TripLight = TripsService.storedTripToLight(trip);
           dirtyTripsIds.push(tripLight.id);
+          if (!TripsService.matchesTripFilter(tripLight, filter)) {
+            return;
+          }
+          matchingDirtyCount++;
           if (pageIndex === 0) {
             result.push(tripLight);
           }
@@ -295,6 +336,8 @@ export default class TripsService extends AbstractCarnetService {
         pageSize: pageSize,
         desc: sortDown,
         term: searchTerm,
+        waterEntityId: filter.waterEntityId || undefined,
+        year: filter.year || undefined,
       };
 
       const promise = this.backendGetWithArgs("/v1/trips", page);
@@ -307,7 +350,7 @@ export default class TripsService extends AbstractCarnetService {
               result.push(tl);
             }
           });
-          const count: number = dirtyTripsIds.length + trips.count;
+          const count: number = matchingDirtyCount + trips.count;
           const tripsAndCount = new TripsAndCount(result, count);
           resolve(tripsAndCount);
         },
@@ -321,7 +364,7 @@ export default class TripsService extends AbstractCarnetService {
             console.error("Erreur pendant le chargement des sorties", error);
             const tripsAndCount = new TripsAndCount(
               result,
-              dirtyTripsIds.length
+              matchingDirtyCount
             );
             tripsAndCount.offlineMarker = true;
             resolve(tripsAndCount);
@@ -855,10 +898,13 @@ export default class TripsService extends AbstractCarnetService {
           result.speciesId = latestSpeciesId;
         }
 
-        // On essaye de récupérer la dernière technique utilisée pour sélectionner la même
+        // On essaye de récupérer la dernière technique utilisée pour sélectionner la même,
+        // à défaut la technique de la sortie si elle n'en déclare qu'une (#411)
         const latestTechniqueId = this.getLatestCatchTechniques(trip);
         if (latestTechniqueId) {
           result.techniqueId = latestTechniqueId;
+        } else if (trip.techniqueIds && trip.techniqueIds.length === 1) {
+          result.techniqueId = trip.techniqueIds[0];
         }
       }
       callback(trip, result);
@@ -919,6 +965,17 @@ export default class TripsService extends AbstractCarnetService {
   static deleteTrip(tripId: any, callback: () => void) {
     this.getDatabase().dirtyTrips.delete(tripId);
     this.backendDelete(`/v1/trips/${tripId}`).then(callback);
+  }
+
+  /**
+   * Une sortie se supprime pendant 30 jours après sa création ; une sortie
+   * encore en cours de création (jamais envoyée) reste toujours supprimable.
+   */
+  static isDeletable(trip: { createdOn?: Date; modifiableUntil?: Date; deletableUntil?: Date }): boolean {
+    if (trip.deletableUntil) {
+      return true;
+    }
+    return !trip.modifiableUntil && !trip.createdOn;
   }
 
   static deleteTrips(tripIds: string[]): Promise<void> {

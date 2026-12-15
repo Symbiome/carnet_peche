@@ -276,6 +276,28 @@ class SurveyManualEntryResourceTest {
                 .body("errors.field", hasItem("anglers"));
     }
 
+    /** #415 : les réponses du pêcheur laissées vides sont signalées comme obligatoires. */
+    @Test
+    void emptyAnglerAnswersAreReportedAsRequired() {
+        SurveySortieBean sortie = validSortie();
+        SurveyAnglerBean angler = sortie.anglers.get(0);
+        angler.fishingMode = null;
+        angler.rodCount = null;
+        SurveySouvenirBean souvenir = validSouvenir();
+        souvenir.dayPeriod = null;
+        souvenir.fishingMode = null;
+        souvenir.rodCount = null;
+        angler.souvenir = souvenir;
+
+        submitAs(operatorToken, sortie).statusCode(400)
+                .body("tripIds", empty())
+                .body("errors.message", hasItem("mode de pêche obligatoire"))
+                .body("errors.message", hasItem("nombre de lignes obligatoire"))
+                .body("errors.message", hasItem("période de la journée obligatoire"))
+                .body("errors.field", hasItem("souvenir.fishingMode"))
+                .body("errors.field", hasItem("souvenir.rodCount"));
+    }
+
     @Test
     void lotWithoutBoundsIsRejectedWithoutPersisting() {
         SurveySortieBean sortie = validSortie();

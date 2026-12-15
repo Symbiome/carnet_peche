@@ -31,6 +31,16 @@
     </b-message>
     <a @click="exportCsv">
       <button class="button is-primary">Lancer un export CSV</button></a>
+    <p class="totals">
+      {{ total }} ligne(s), {{ totalTrips }} sortie(s)
+      <b-tooltip
+        label="Les sorties apparaissent dès leur saisie. Le pêcheur peut encore les modifier pendant un an : « Dernière modification le » indique la date du dernier changement."
+        multilined
+        position="is-right"
+      >
+        <b-icon icon="information-outline" size="is-small"></b-icon>
+      </b-tooltip>
+    </p>
     <b-table
       :data="catches"
       paginated
@@ -126,6 +136,7 @@ import router from "@/router";
 
 const page = ref(1);
 const total = ref(0);
+const totalTrips = ref(0);
 const loading = ref(false);
 const lastTimerId: Ref<number | undefined> = ref();
 const catches = ref([]);
@@ -174,6 +185,13 @@ const columns: any[] = [
     label: "Technique de pêche",
     searchable: true,
     sortable: true
+  },
+  {
+    field: "bredouille",
+    label: "Bredouille",
+    searchable: true,
+    sortable: true,
+    options: { oui: "Oui", non: "Non" }
   },
   {
     field: "especeCapturee",
@@ -235,6 +253,12 @@ const columns: any[] = [
     label: "Code session",
     searchable: true,
     sortable: true
+  },
+  {
+    field: "derniereModification",
+    label: "Dernière modification le",
+    isADate: true,
+    sortable: true
   }
 ];
 
@@ -261,6 +285,7 @@ async function loadData() {
       const res = await BackendService.backendGet(url);
       catches.value = res.elements;
       total.value = res.total;
+      totalTrips.value = res.totalTrips;
     } catch (e) {
       console.error(e);
     }
@@ -357,6 +382,10 @@ function rowClicked(row: any) {
 </script>
 
 <style scoped lang="less">
+.totals {
+  margin: 0.75rem 0;
+}
+
 .clickable {
   cursor: pointer;
 }

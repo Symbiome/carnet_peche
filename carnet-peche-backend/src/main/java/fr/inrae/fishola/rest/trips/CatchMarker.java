@@ -44,6 +44,9 @@ public interface CatchMarker {
     String waterEntityName();
     Double latitude();
     Double longitude();
+    /** Position de la session : point de départ, à défaut de fin, à défaut le milieu pêché. */
+    Optional<Double> tripLatitude();
+    Optional<Double> tripLongitude();
     Double size();
     Double weight();
     Optional<Maillage> maillage();

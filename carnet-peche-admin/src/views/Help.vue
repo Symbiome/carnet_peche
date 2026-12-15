@@ -49,7 +49,7 @@
             <td></td>
             <td></td>
             <td>Administrateurs régionaux</td>
-            <td>Administrateurs nationaux</td>
+            <td>Administrateurs généraux</td>
           </tr>
         </thead>
         <tbody>
@@ -161,7 +161,7 @@
         </tbody>
       </table>
 
-      <h2>Ajouter une espèce <span class="nationalAdmin">Administrateurs nationaux</span></h2>
+      <h2>Ajouter une espèce <span class="nationalAdmin">Administrateurs généraux</span></h2>
       <!-- <div class="regionalAdmin">Administrateurs régionaux</div> -->
       <p>
         L'ajout d'une espèce se fait dans un écran dédié, accessible à partir du menu principal :

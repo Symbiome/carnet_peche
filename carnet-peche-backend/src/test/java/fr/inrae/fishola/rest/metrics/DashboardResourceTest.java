@@ -351,6 +351,25 @@ class DashboardResourceTest  extends AbstractCarnetTest {
 
     @Test
     @Transactional
+    void testTopCatchesLeaveOutBatchCatches() {
+        // #377 : le poids d'un lot est un poids total, il ne figure pas parmi les plus belles prises.
+        LocalDateTime tripDate = LocalDateTime.now().minusYears(4);
+        UUID speciesId = firstSpeciesId();
+        UUID tripId = createTrip(this.waterEntities.get(0).getId(), tripDate.minusHours(4), tripDate, false);
+        UUID singleCatchId = createCatch(tripId, tripDate, speciesId, 30, 1);
+        UUID batchCatchId = createCatch(tripId, tripDate, speciesId, 99, 12);
+
+        Dashboard dashboard = this.getPersonalDashboardForYear(tripDate.getYear());
+        List<String> topBySizeIds = dashboard.topBySize().get(speciesId).stream().map(c -> c.id).toList();
+        List<String> topByWeightIds = dashboard.topByWeight().get(speciesId).stream().map(c -> c.id).toList();
+        Assertions.assertTrue(topBySizeIds.contains(singleCatchId.toString()));
+        Assertions.assertFalse(topBySizeIds.contains(batchCatchId.toString()));
+        Assertions.assertTrue(topByWeightIds.contains(singleCatchId.toString()));
+        Assertions.assertFalse(topByWeightIds.contains(batchCatchId.toString()));
+    }
+
+    @Test
+    @Transactional
     void testPersonalDashboardIgnoresHiddenTrips() {
         // #369 : une sortie masquée ne compte pas dans les statistiques du pêcheur.
         LocalDateTime tripDate = LocalDateTime.now().minusYears(3);
