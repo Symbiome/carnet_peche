@@ -51,14 +51,13 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.everyItem;
 import static org.hamcrest.CoreMatchers.is;
-import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
 
 /**
  * Sorties bredouilles dans l'onglet « Base de données » et dans l'export CSV (#373) :
  * une ligne par sortie sans prise, colonne {@code bredouille} à « oui » et nombre de
  * poissons à 0, quelle que soit l'origine de la donnée. Les sorties saisies dans l'app
- * pêcheur restent sous embargo pendant 7 jours.
+ * pêcheur apparaissent dès leur saisie (plus d'embargo de 7 jours).
  */
 @QuarkusTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -165,13 +164,13 @@ class SkunkTripExportTest {
     }
 
     @Test
-    void listsSkunkTripsOfEveryOriginOutsideTheEmbargo() {
+    void listsSkunkTripsOfEveryOriginIncludingRecentAnglerTrips() {
         given()
                 .cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, nationalToken)
                 .when().get(EXPORT_URL)
                 .then().statusCode(200)
-                .body("total", is(5))
-                .body("totalTrips", is(4));
+                .body("total", is(6))
+                .body("totalTrips", is(5));
     }
 
     @Test
@@ -180,8 +179,8 @@ class SkunkTripExportTest {
                 .cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, nationalToken)
                 .when().get(EXPORT_URL + "&bredouille=oui")
                 .then().statusCode(200)
-                .body("total", is(3))
-                .body("totalTrips", is(3))
+                .body("total", is(4))
+                .body("totalTrips", is(4))
                 .body("elements.bredouille", everyItem(is("oui")))
                 .body("elements.nombreDePoissons", everyItem(is(0)))
                 .body("elements.catchId", everyItem(nullValue()));
@@ -199,7 +198,7 @@ class SkunkTripExportTest {
     }
 
     @Test
-    void csvExportContainsSkunkTripsOutsideTheEmbargo() {
+    void csvExportContainsSkunkTripsOfEveryOrigin() {
         given()
                 .cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, nationalToken)
                 .when().get("/api/v1/trips/export")
@@ -207,6 +206,6 @@ class SkunkTripExportTest {
                 .body(containsString(anglerSkunkTripId.toString()))
                 .body(containsString(surveySkunkTripId.toString()))
                 .body(containsString(carnetSkunkTripId.toString()))
-                .body(not(containsString(recentAnglerSkunkTripId.toString())));
+                .body(containsString(recentAnglerSkunkTripId.toString()));
     }
 }

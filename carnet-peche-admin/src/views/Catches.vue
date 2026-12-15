@@ -34,7 +34,7 @@
     <p class="totals">
       {{ total }} ligne(s), {{ totalTrips }} sortie(s)
       <b-tooltip
-        label="Les sorties saisies dans l'app pêcheur n'apparaissent qu'après 7 jours : le pêcheur peut encore les corriger pendant ce délai. Les données saisies ou importées par un opérateur apparaissent tout de suite."
+        label="Les sorties apparaissent dès leur saisie. Le pêcheur peut encore les modifier pendant un an : « Dernière modification le » indique la date du dernier changement."
         multilined
         position="is-right"
       >
@@ -252,6 +252,12 @@ const columns: any[] = [
     field: "codeSession",
     label: "Code session",
     searchable: true,
+    sortable: true
+  },
+  {
+    field: "derniereModification",
+    label: "Dernière modification le",
+    isADate: true,
     sortable: true
   }
 ];
