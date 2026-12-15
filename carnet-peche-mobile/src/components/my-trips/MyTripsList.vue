@@ -44,6 +44,7 @@
         </div>
         <div v-for="t in pendingTrips()" v-bind:key="t.id">
           <MyTripsItem v-bind:trip="t"
+                       v-bind:checked="selectedTripIds.includes(t.id)"
                        v-on:selected="tripSelected(t.id)"
                        v-on:unselected="tripUnselected(t.id)"/>
         </div>
@@ -53,6 +54,7 @@
       </div>
       <div v-for="t in syncedTrips()" v-bind:key="t.id">
         <MyTripsItem v-bind:trip="t"
+                     v-bind:checked="selectedTripIds.includes(t.id)"
                      v-on:selected="tripSelected(t.id)"
                      v-on:unselected="tripUnselected(t.id)"/>
       </div>
@@ -116,6 +118,7 @@ export default class MyTripsList extends Vue {
   @Prop() offline!:boolean;
   @Prop() hasSearchTerm!:boolean;
   @Prop() noTripYet!:boolean;
+  @Prop({ default: () => [] }) selectedTripIds!:string[];
 
   moreTripsTimer:any = undefined;
 

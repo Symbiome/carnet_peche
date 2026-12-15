@@ -44,6 +44,24 @@ import RunningTripBackup from "@/services/RunningTripBackup";
 
 import moment from "moment";
 
+/** Site pêché proposé dans le filtre de « Mes sorties » (#416). */
+export interface MyTripsSpot {
+  id: string;
+  name: string;
+}
+
+/** Valeurs proposées par GET /v1/trips/filters (#416). */
+export interface MyTripsFilters {
+  spots: MyTripsSpot[];
+  years: number[];
+}
+
+/** Filtre courant de « Mes sorties » : chaîne vide = pas de filtre (#416). */
+export interface MyTripsFilter {
+  waterEntityId?: string;
+  year?: string;
+}
+
 export class TripsAndCount {
   offlineMarker: boolean = false;
   constructor(public trips: TripLight[], public count: number) {}
@@ -263,11 +281,25 @@ export default class TripsService extends AbstractCarnetService {
     return input;
   }
 
+  /** Sites pêchés et années proposés pour filtrer « Mes sorties » (#416). */
+  static getMyTripsFilters(): Promise<MyTripsFilters> {
+    return this.backendGet("/v1/trips/filters");
+  }
+
+  /** Vrai si la sortie locale correspond au lieu et à l'année filtrés (#416). */
+  static matchesTripFilter(trip: TripLight, filter: MyTripsFilter): boolean {
+    const spotId = (trip as any).lakeId ?? trip.waterEntityId;
+    const sameSpot = !filter.waterEntityId || spotId === filter.waterEntityId;
+    const sameYear = !filter.year || new Date(trip.date).getFullYear() === Number(filter.year);
+    return sameSpot && sameYear;
+  }
+
   static listTrips(
     sortDown: boolean,
     searchTerm: string,
     rawPageIndex?: number,
-    pageSize: number = 10
+    pageSize: number = 10,
+    filter: MyTripsFilter = {}
   ): Promise<TripsAndCount> {
     const pageIndex = rawPageIndex || 0;
 
@@ -275,6 +307,7 @@ export default class TripsService extends AbstractCarnetService {
       const result: TripLight[] = [];
 
       const dirtyTripsIds: string[] = [];
+      let matchingDirtyCount = 0;
 
       this.getDatabase().dirtyTrips.toArray((trips) => {
         trips.forEach((trip) => {
@@ -284,6 +317,10 @@ export default class TripsService extends AbstractCarnetService {
           }
           const tripLight: TripLight = TripsService.storedTripToLight(trip);
           dirtyTripsIds.push(tripLight.id);
+          if (!TripsService.matchesTripFilter(tripLight, filter)) {
+            return;
+          }
+          matchingDirtyCount++;
           if (pageIndex === 0) {
             result.push(tripLight);
           }
@@ -295,6 +332,8 @@ export default class TripsService extends AbstractCarnetService {
         pageSize: pageSize,
         desc: sortDown,
         term: searchTerm,
+        waterEntityId: filter.waterEntityId || undefined,
+        year: filter.year || undefined,
       };
 
       const promise = this.backendGetWithArgs("/v1/trips", page);
@@ -307,7 +346,7 @@ export default class TripsService extends AbstractCarnetService {
               result.push(tl);
             }
           });
-          const count: number = dirtyTripsIds.length + trips.count;
+          const count: number = matchingDirtyCount + trips.count;
           const tripsAndCount = new TripsAndCount(result, count);
           resolve(tripsAndCount);
         },
@@ -321,7 +360,7 @@ export default class TripsService extends AbstractCarnetService {
             console.error("Erreur pendant le chargement des sorties", error);
             const tripsAndCount = new TripsAndCount(
               result,
-              dirtyTripsIds.length
+              matchingDirtyCount
             );
             tripsAndCount.offlineMarker = true;
             resolve(tripsAndCount);

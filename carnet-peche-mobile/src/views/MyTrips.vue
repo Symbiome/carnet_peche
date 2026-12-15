@@ -49,9 +49,19 @@
         <MyTripsSearch v-model="term" v-bind:offline="offline" />
       </div>
     </div>
+    <MyTripsFilterBar
+      v-bind:spots="filterOptions.spots"
+      v-bind:years="filterOptions.years"
+      v-model:waterEntityId="spotFilter"
+      v-model:year="yearFilter"
+      v-bind:tripsCount="count"
+      v-bind:allSelected="allSelected"
+      v-on:toggle-select-all="toggleSelectAll"
+    />
     <MyTripsList
       v-bind:trips="trips"
-      v-bind:hasSearchTerm="!!currentSearchTerm"
+      v-bind:selectedTripIds="selectedTripIds"
+      v-bind:hasSearchTerm="!!currentSearchTerm || !!spotFilter || !!yearFilter"
       v-bind:noTripYet="totalCount == 0"
       v-bind:offline="offline"
       v-bind:loading="loading"
@@ -73,13 +83,14 @@ import { RouterUtils } from "@/router/RouterUtils";
 import { TripLight } from "@/pojos/BackendPojos";
 
 import TripsService from "@/services/TripsService";
-import { TripsAndCount } from "@/services/TripsService";
+import { MyTripsFilters, TripsAndCount } from "@/services/TripsService";
 import Helpers from "@/services/Helpers";
 
 import CarnetHeader from "@/components/layout/CarnetHeader.vue";
 import MyTripsHeader from "@/components/my-trips/MyTripsHeader.vue";
 import MyTripsSearch from "@/components/my-trips/MyTripsSearch.vue";
 import MyTripsList from "@/components/my-trips/MyTripsList.vue";
+import MyTripsFilterBar from "@/components/my-trips/MyTripsFilterBar.vue";
 import BottomNav from "@/components/layout/BottomNav.vue";
 
 import { Component, Watch, Vue, Prop } from "vue-facing-decorator";
@@ -92,6 +103,7 @@ import EventBus from "@/services/EventBus";
     MyTripsHeader,
     MyTripsSearch,
     MyTripsList,
+    MyTripsFilterBar,
     BottomNav,
   },
 })
@@ -113,6 +125,20 @@ export default class MyTripsView extends Vue {
 
   selectedTripIds: string[] = [];
 
+  filterOptions: MyTripsFilters = { spots: [], years: [] };
+  spotFilter: string = "";
+  yearFilter: string = "";
+
+  @Watch("spotFilter")
+  onSpotFilterChanged() {
+    this.loadTrips();
+  }
+
+  @Watch("yearFilter")
+  onYearFilterChanged() {
+    this.loadTrips();
+  }
+
   @Watch("term")
   onTermChanged(_value: string, _oldValue: string) {
     if (this.refreshTimer) {
@@ -131,11 +157,46 @@ export default class MyTripsView extends Vue {
     this.currentPage = 0;
     this.currentSearchTerm = this.term;
     this.selectedTripIds = [];
-    TripsService.listTrips(this.sortDown, this.term).then(
+    TripsService.listTrips(this.sortDown, this.term, 0, 10, this.currentFilter()).then(
       this.tripsLoaded,
       this.loadError
     );
     this.loading = true;
+  }
+
+  currentFilter() {
+    return { waterEntityId: this.spotFilter, year: this.yearFilter };
+  }
+
+  /** Charge les lieux et années proposés dans les filtres ; rien hors connexion (#416). */
+  loadFilterOptions() {
+    TripsService.getMyTripsFilters().then(
+      (filters: MyTripsFilters) => (this.filterOptions = filters),
+      (error: any) => console.debug("Filtres de « Mes sorties » indisponibles", error)
+    );
+  }
+
+  get allSelected(): boolean {
+    return this.trips.length > 0 && this.trips.length >= this.count
+      && this.trips.every((t) => this.selectedTripIds.includes(t.id));
+  }
+
+  /**
+   * Coche ou décoche toutes les sorties du filtre courant (#416), y compris celles des
+   * pages pas encore affichées : on charge d'abord la liste complète.
+   */
+  async toggleSelectAll() {
+    if (this.allSelected) {
+      this.selectedTripIds = [];
+      return;
+    }
+    if (this.trips.length < this.count) {
+      const all = await TripsService.listTrips(
+        this.sortDown, this.currentSearchTerm, 0, -1, this.currentFilter());
+      this.trips = all.trips;
+      this.count = all.count;
+    }
+    this.selectedTripIds = this.trips.map((t) => t.id);
   }
 
   loadNextPage() {
@@ -143,13 +204,16 @@ export default class MyTripsView extends Vue {
       TripsService.listTrips(
         this.sortDown,
         this.currentSearchTerm,
-        this.currentPage + 1
+        this.currentPage + 1,
+        10,
+        this.currentFilter()
       ).then(this.moreTripsLoaded, this.loadError);
     }
   }
 
   created() {
     this.loadTrips();
+    this.loadFilterOptions();
   }
 
   mounted() {
@@ -158,6 +222,7 @@ export default class MyTripsView extends Vue {
         "La liste des sorties a été mise à jour, on rafraichit ..."
       );
       this.loadTrips();
+      this.loadFilterOptions();
     });
   }
 
@@ -238,7 +303,9 @@ export default class MyTripsView extends Vue {
   }
 
   tripSelected(tripId: string) {
-    this.selectedTripIds.push(tripId);
+    if (!this.selectedTripIds.includes(tripId)) {
+      this.selectedTripIds.push(tripId);
+    }
   }
 
   tripUnselected(tripId: string) {
@@ -257,6 +324,7 @@ export default class MyTripsView extends Vue {
     const message = `${this.selectedTripIds.length} sortie${plural} supprimée${plural}`;
     EventBus.emit("toaster-success", message);
     this.loadTrips();
+    this.loadFilterOptions();
   }
 
   // Export PDF (#173) : on conserve l'ordre d'affichage de la liste (et non

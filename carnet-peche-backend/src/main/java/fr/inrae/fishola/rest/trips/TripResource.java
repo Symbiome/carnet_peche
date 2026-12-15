@@ -119,15 +119,32 @@ public class TripResource extends AbstractCarnetResource {
     public Response getMyTrips(@QueryParam("pageNumber") int pageNumber,
                                @QueryParam("pageSize") int pageSize,
                                @QueryParam("desc") boolean desc,
-                               @QueryParam("term") String term) {
+                               @QueryParam("term") String term,
+                               @QueryParam("waterEntityId") UUID waterEntityId,
+                               @QueryParam("year") Integer year) {
         UserIdAndRenewal userIdAndRenewal = getUserIdOrRenew();
         UUID userId = userIdAndRenewal.userId();
         PaginationParameter page = PaginationParameter.of(pageNumber, pageSize, "date", desc);
         Optional<String> searchTerm = Optional.ofNullable(StringUtils.trimToNull(term));
-        PaginationResult<Trip> entities = tripsDao.listMyTrips(userId, page, searchTerm);
+        Optional<List<UUID>> spotFilter = Optional.ofNullable(waterEntityId).map(List::of);
+        PaginationResult<Trip> entities = tripsDao.listMyTrips(userId, page, searchTerm,
+                Optional.ofNullable(year), spotFilter);
         PaginationResult<TripLight> result = entities.transform(this::toTripLight);
         Response response = wrapEntity(result, userIdAndRenewal);
         return response;
+    }
+
+    /**
+     * Sites pêchés et années proposés pour filtrer « Mes sorties » avant un export PDF (#416).
+     *
+     * @return les filtres du pêcheur connecté
+     */
+    @GET
+    @Path("/filters")
+    public Response getMyTripsFilters() {
+        UserIdAndRenewal userIdAndRenewal = getUserIdOrRenew();
+        MyTripsFilters result = tripsDao.listMyTripsFilters(userIdAndRenewal.userId());
+        return wrapEntity(result, userIdAndRenewal);
     }
 
     @GET
