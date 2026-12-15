@@ -45,6 +45,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -173,6 +174,44 @@ class AccountImportTest extends AbstractCarnetTest {
                 .body(CSV.getBytes(StandardCharsets.UTF_8))
                 .when().post("/api/v1/admin/accounts/import")
                 .then().statusCode(403);
+    }
+
+    @Test
+    @Order(7)
+    void formCreatesOneAnglerThatCanLogIn() {
+        String email = "formulaire" + DOMAIN;
+        JsonPath created = postAngler(Map.of("email", email, "firstName", "Fanny", "lastName", "Form",
+                "password", "fanny-peche-1"), loginAsAdmin(), 201);
+        Assertions.assertEquals("CREATED", created.getString("status"));
+        login(email, "fanny-peche-1");
+        postAngler(Map.of("email", email.toUpperCase(), "firstName", "Fanny", "password", "autre-mdp-1"),
+                loginAsAdmin(), 409);
+    }
+
+    @Test
+    @Order(8)
+    void formRejectsInvalidAngler() {
+        JsonPath rejected = postAngler(Map.of("email", "sans-prenom-form" + DOMAIN, "password", "password1"),
+                loginAsAdmin(), 400);
+        Assertions.assertEquals("Prénom obligatoire pour un compte pêcheur", rejected.getString("message"));
+        postAngler(Map.of("email", "court-form" + DOMAIN, "firstName", "Cléo", "password", "123"), loginAsAdmin(), 400);
+    }
+
+    @Test
+    @Order(9)
+    void onlyNationalAdminCreatesAnAnglerFromTheForm() {
+        postAngler(Map.of("email", "regional-form" + DOMAIN, "firstName", "Rémi", "password", "password1"),
+                jwtHelper.createAdminToken(regionalAdminId), 403);
+    }
+
+    private JsonPath postAngler(Map<String, String> angler, String adminToken, int expectedStatus) {
+        return given()
+                .cookie(AbstractCarnetResource.ADMIN_AUTHENTICATION_COOKIE_NAME, adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(angler)
+                .when().post("/api/v1/admin/accounts/angler")
+                .then().statusCode(expectedStatus)
+                .extract().jsonPath();
     }
 
     private JsonPath importCsv(String csv, String adminToken, int expectedStatus) {

@@ -120,6 +120,8 @@ général y trouve, dans « Utilisateurs > Inscriptions et import de comptes » 
 
 - le réglage de l'inscription libre, **fermée par défaut** : l'app pêcheur
   masque alors « Créer un compte » et l'API refuse toute inscription ;
+- le bouton « Ajouter un pêcheur », qui crée un seul compte pêcheur
+  bêta-testeur depuis un formulaire (e-mail, prénom, nom, mot de passe) ;
 - l'import CSV des comptes des bêta-testeurs
   (`email;prenom;nom;profil;perimetre;mot_de_passe`). Le fichier contient des
   mots de passe en clair : ne jamais le verser dans le dépôt, le supprimer après

@@ -66,4 +66,27 @@ public class AccountImportResource extends AbstractCarnetResource {
         Response.Status status = report.fileError == null ? Response.Status.OK : Response.Status.BAD_REQUEST;
         return Response.status(status).entity(report).build();
     }
+
+    /**
+     * Crée un seul compte pêcheur bêta-testeur depuis le formulaire du back-office.
+     *
+     * @param angler e-mail, prénom, nom et mot de passe du pêcheur
+     * @return 201 si le compte est créé, 409 s'il existe déjà, 400 si la saisie
+     * est invalide ; le corps porte le motif dans {@code message}
+     */
+    @POST
+    @Path("/angler")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Audited(value = "accounts.create_angler", entityType = "account")
+    public Response createAngler(AnglerAccountBean angler) {
+        checkIsNationalAdmin();
+        registrationPolicy.requireBetaTestersMode();
+        AccountImportLine result = importService.createAngler(angler == null ? new AnglerAccountBean() : angler);
+        Response.Status status = switch (result.status) {
+            case AccountImportLine.CREATED -> Response.Status.CREATED;
+            case AccountImportLine.IGNORED -> Response.Status.CONFLICT;
+            default -> Response.Status.BAD_REQUEST;
+        };
+        return Response.status(status).entity(result).build();
+    }
 }
