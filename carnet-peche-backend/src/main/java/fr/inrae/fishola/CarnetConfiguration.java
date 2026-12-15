@@ -67,8 +67,13 @@ public interface CarnetConfiguration {
     @WithDefault("168") // Renouvellement accepté pendant 7j (168=7*24) après expiration
     int jwtRenewalHours();
 
-    @WithDefault("168")
+    // Le pêcheur peut modifier une sortie pendant un an après sa création.
+    @WithDefault("8760")
     int tripModifiableHours();
+
+    // Le pêcheur peut supprimer une sortie pendant 30 jours après sa création ; au-delà, la suppression est refusée.
+    @WithDefault("720")
+    int tripDeletableHours();
 
     // Sortie de plusieurs jours (#237) : durée au-delà de laquelle les formulaires
     // demandent confirmation à la saisie.

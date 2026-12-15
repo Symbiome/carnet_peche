@@ -61,7 +61,7 @@
             <div class="button button-primary" v-if="modifiable">
               <button v-on:click="startSave">Enregistrer</button>
             </div>
-            <div class="button button-danger">
+            <div class="button button-danger" v-if="deletable">
               <button v-on:click="deleteTrip">Supprimer</button>
             </div>
           </div>
@@ -72,9 +72,9 @@
     </div>
     <CarnetFooter v-if="ready && modifiable" button-text="Enregistrer" v-on:buttonClicked="startSave"
       v-on:deleteClicked="deleteTrip" back-event="onBackButton" v-on:onBackButton="backToGaleryOrTrips"
-      shortcuts="back,spacer,delete" />
+      :shortcuts="deletable ? 'back,spacer,delete' : 'back'" />
     <CarnetFooter v-if="ready && !modifiable" v-on:deleteClicked="deleteTrip" back-event="onBackButton"
-      v-on:onBackButton="backToGaleryOrTrips" shortcuts="back,spacer,delete" />
+      v-on:onBackButton="backToGaleryOrTrips" :shortcuts="deletable ? 'back,spacer,delete' : 'back'" />
   </div>
 </template>
 
@@ -137,6 +137,7 @@ export default class EditTripView extends Vue {
 
   duration: string = "";
   modifiable: boolean = false;
+  deletable: boolean = false;
   modifiableDuration: string = "";
 
   created() {
@@ -152,6 +153,7 @@ export default class EditTripView extends Vue {
         this.trip.modifiableUntil
       );
     }
+    this.deletable = TripsService.isDeletable(this.trip);
     this.ready = true;
     // Durée de pêche effective (#381), pauses déduites.
     this.duration = TripDates.formatFishingDuration(this.trip as any, true);

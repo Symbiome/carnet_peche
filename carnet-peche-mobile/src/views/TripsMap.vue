@@ -22,9 +22,9 @@
   <div class="my-trips shifted-background page-with-header-and-footer">
     <CarnetHeader />
     <div class="page my-trips-page">
-      <div class="pane pane-only">
+      <div class="pane pane-only map-pane">
         <div class="pane-content large rounded no-scroll">
-          <div class="padding-content">
+          <div class="padding-content map-padding">
             <MyTripsMapView :visible="true" />
           </div>
           <BottomNav />
@@ -50,3 +50,19 @@ import { Component, Vue } from "vue-facing-decorator";
 })
 export default class TripsMapView extends Vue {}
 </script>
+
+<style scoped lang="less">
+// Sur mobile, la carte prend toute la largeur et toute la hauteur disponibles :
+// marges latérales et marge haute réduites au minimum.
+@media screen and (max-width: @mobile-max-width) {
+  .pane.map-pane.pane-only {
+    height: calc(100% - 6px);
+    margin-top: 6px;
+  }
+
+  .pane .padding-content.map-padding {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+</style>

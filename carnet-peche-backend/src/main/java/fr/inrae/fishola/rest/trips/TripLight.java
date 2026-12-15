@@ -50,4 +50,7 @@ public interface TripLight {
 
     boolean modifiable();
 
+    /** Sortie encore supprimable par le pêcheur (30 jours après sa création). */
+    boolean deletable();
+
 }

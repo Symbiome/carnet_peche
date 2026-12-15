@@ -86,6 +86,24 @@ public class AccountImportService {
         return report;
     }
 
+    /**
+     * Crée un seul compte pêcheur saisi dans le formulaire du back-office, avec
+     * les mêmes règles qu'une ligne {@code pecheur} du CSV.
+     *
+     * @param angler e-mail, prénom, nom et mot de passe du pêcheur
+     * @return le résultat : créé, déjà existant ou rejeté avec son motif
+     */
+    public AccountImportLine createAngler(AnglerAccountBean angler) {
+        Map<String, String> record = new LinkedHashMap<>();
+        record.put("email", angler.email);
+        record.put("prenom", angler.firstName);
+        record.put("nom", angler.lastName);
+        record.put("profil", AccountProfile.PECHEUR.csvValue());
+        record.put("perimetre", "");
+        record.put("mot_de_passe", angler.password);
+        return importRecord(1, record);
+    }
+
     private AccountImportLine importRecord(int line, Map<String, String> record) {
         String email = StringUtils.trimToEmpty(record.get("email")).toLowerCase();
         Optional<AccountProfile> profile = AccountProfile.fromCsv(record.get("profil"));

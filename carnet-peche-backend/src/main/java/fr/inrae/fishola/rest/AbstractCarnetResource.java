@@ -217,7 +217,7 @@ public abstract class AbstractCarnetResource {
     protected FisholaAdmin checkIsNationalAdmin() throws NotAuthenticatedException, AccessDeniedException {
         FisholaAdmin admin = checkIsAdmin();
         if (!Boolean.TRUE.equals(admin.getIsNationalAdmin())) {
-            AccessDeniedException.throwNew("Action réservée aux administrateurs nationaux");
+            AccessDeniedException.throwNew("Action réservée aux administrateurs généraux");
         }
         return admin;
     }

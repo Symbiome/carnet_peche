@@ -140,6 +140,8 @@ public class CatchsDao extends AbstractCarnetDao {
                         Tables.WATER_ENTITY.NAME.as("waterEntityName"),
                         coalesce(Tables.CATCH.LONGITUDE, Tables.TRIP.BEGIN_LONGITUDE, Tables.TRIP.END_LONGITUDE, Tables.WATER_ENTITY.LONGITUDE).as("longitude"),
                         coalesce(Tables.CATCH.LATITUDE, Tables.TRIP.BEGIN_LATITUDE, Tables.TRIP.END_LATITUDE, Tables.WATER_ENTITY.LATITUDE).as("latitude"),
+                        coalesce(Tables.TRIP.BEGIN_LONGITUDE, Tables.TRIP.END_LONGITUDE, Tables.WATER_ENTITY.LONGITUDE).as("tripLongitude"),
+                        coalesce(Tables.TRIP.BEGIN_LATITUDE, Tables.TRIP.END_LATITUDE, Tables.WATER_ENTITY.LATITUDE).as("tripLatitude"),
                         coalesce(Tables.CATCH.SIZE, 0).as("size"),
                         coalesce(Tables.CATCH.WEIGHT, 0).as("weight"),
                         Tables.CATCH.MAILLEE.as("maillage")
@@ -159,6 +161,8 @@ public class CatchsDao extends AbstractCarnetDao {
                         .waterEntityName(markerRecord.get("waterEntityName", String.class))
                         .longitude(markerRecord.get("longitude", Double.class))
                         .latitude(markerRecord.get("latitude", Double.class))
+                        .tripLongitude(Optional.ofNullable(markerRecord.get("tripLongitude", Double.class)))
+                        .tripLatitude(Optional.ofNullable(markerRecord.get("tripLatitude", Double.class)))
                         .size(markerRecord.get("size", Double.class))
                         .weight(markerRecord.get("weight", Double.class))
                         .maillage(Optional.ofNullable(markerRecord.get("maillage", Maillage.class)))

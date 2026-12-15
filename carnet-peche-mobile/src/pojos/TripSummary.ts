@@ -35,6 +35,7 @@ export default interface TripSummary {
     pauses?: TripPauseFields[]; // Pauses en direct (#381)
     pauseMinutes?: number; // Durée de pause saisie après coup (#381)
     modifiableUntil?: Date;
+    deletableUntil?: Date; // Suppression possible 30 jours après la création
     speciesIds: string[];
     otherSpecies: string;
     allSpecies?: boolean;

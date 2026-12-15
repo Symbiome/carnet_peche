@@ -21,6 +21,7 @@ package fr.inrae.fishola.rest.security.admin;
  * #L%
  */
 
+import java.time.LocalDateTime;
 import java.util.Set;
 
 public class LoggedAdminBean {
@@ -32,6 +33,8 @@ public class LoggedAdminBean {
     public final Set<String> departmentCodes;
     /** Mode bêta-testeurs actif sur cet environnement (#192) : réglage d'inscription et import de comptes. */
     public final Boolean betaTestersMode;
+    /** Dernier déploiement : démarrage du backend, redémarré à chaque déploiement (heure de Paris). */
+    public LocalDateTime deployedAt;
 
     public LoggedAdminBean(String email, Boolean isNationalAdmin, Boolean canCreateAdmins, Boolean isOperator,
                            Set<String> departmentCodes, Boolean betaTestersMode) {

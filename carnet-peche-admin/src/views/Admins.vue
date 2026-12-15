@@ -115,7 +115,7 @@ async function loadDepartments() {
     },
     {
       field: "isNationalAdmin",
-      label: "Administrateur national",
+      label: "Administrateur général",
       isABoolean: true,
       readonly: true,
       helpMessage: "Non modifiable depuis les écrans d'administration, par mesure de sécurité."

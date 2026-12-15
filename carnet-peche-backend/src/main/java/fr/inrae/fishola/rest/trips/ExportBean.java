@@ -22,6 +22,7 @@ package fr.inrae.fishola.rest.trips;
  */
 
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public class ExportBean {
@@ -45,6 +46,8 @@ public class ExportBean {
     public String codeSession;
     /** « oui » pour la ligne d'une sortie sans prise (#373), « non » sinon. */
     public String bredouille;
+    /** Date d'ajout ou de dernière modification de la sortie ou de l'une de ses prises. */
+    public LocalDateTime derniereModification;
 
     public UUID catchId;
 }
