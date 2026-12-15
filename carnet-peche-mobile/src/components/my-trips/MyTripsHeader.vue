@@ -110,10 +110,17 @@ export default class MyTripsHeader extends Vue {
   }
 }
 
+// Mobile : la recherche et les icônes tiennent sur une ligne alignée sur la
+// gouttière des filtres ; la hauteur suit le contenu pour ne rien chevaucher.
 @media screen and (max-width: 770px) {
   .my-trips-header {
-    padding-top: 20px;
-    margin-left: -40px;
+    height: auto;
+    gap: @margin-small;
+    padding: @margin-small @margin-medium;
+
+    .header-icons {
+      flex: none;
+    }
   }
 }
 </style>

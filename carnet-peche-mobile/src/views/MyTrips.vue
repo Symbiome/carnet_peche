@@ -30,7 +30,7 @@
         v-on:exportSelectedTrips="exportSelectedTrips"
       >
         <MyTripsSearch
-          class="hide-on-desktop"
+          class="hide-on-desktop header-search"
           v-model="term"
           v-bind:offline="offline"
         />
@@ -368,6 +368,17 @@ export default class MyTripsView extends Vue {
 
 <!-- Add "scoped" attribute to limit CSS to this component only -->
 <style scoped lang="less">
+// Mobile : la recherche occupe la place laissée par les icônes du bandeau,
+// sans marge propre, pour s'aligner sur les filtres en dessous.
+@media screen and (max-width: 770px) {
+  .my-trips-search.header-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+  }
+}
+
 .my-trips-page {
   display: flex;
   flex-direction: column;
