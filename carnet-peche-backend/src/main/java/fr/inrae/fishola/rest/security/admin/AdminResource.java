@@ -55,7 +55,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.jooq.exception.DataAccessException;
 import org.nuiton.util.ResourceNotFoundException;
 
+import java.lang.management.ManagementFactory;
 import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -310,7 +314,14 @@ public class AdminResource extends AbstractSecurityCarnetResource {
                 adminDao.getAllowedDepartments(currentAdmin.getId()),
                 registrationPolicy.isBetaTestersMode()
         );
+        loggedAdmin.deployedAt = backendStartTime();
         return Response.ok(loggedAdmin).build();
+    }
+
+    /** @return l'heure de démarrage du backend, en heure de Paris */
+    private static LocalDateTime backendStartTime() {
+        long startMillis = ManagementFactory.getRuntimeMXBean().getStartTime();
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(startMillis), ZoneId.of("Europe/Paris"));
     }
 
     /**
